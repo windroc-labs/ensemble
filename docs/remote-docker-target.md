@@ -64,9 +64,10 @@ On the Mac:
    cat "$key" >> ~/.ssh/known_hosts # only after it matched
    rm "$key"
    ```
-2. Check the key login as the broker makes it: `ssh -F none <user>@<host> docker version` prints the server version,
-   without asking for a password. The broker ignores `~/.ssh/config` and tries only the default key files and the
-   ssh-agent at `SSH_AUTH_SOCK`: a key elsewhere must be in the agent (`ssh-add <key>`).
+2. Check the key login as the broker makes it: `ssh -o BatchMode=yes <user>@<host> docker version` prints the server
+   version, without asking for a password. The broker's ssh reads `~/.ssh/config`, like `gh` and `git`: give a key with
+   another name an `IdentityFile` line under the target's `Host` there, and it works without the ssh-agent at
+   `SSH_AUTH_SOCK`.
 3. Check that passwords are refused:
    `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive <user>@<host> true`
    fails with `Permission denied` and asks for no password. Against Windows OpenSSH, a warning about post-quantum

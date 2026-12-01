@@ -48,9 +48,9 @@ func ValidEnvItem(item string) bool {
 	return ok && ValidEnvName(name)
 }
 
-// sshOptions come before docker's own ssh arguments: ssh keeps an option's first value.
+// sshOptions come before docker's own ssh arguments: ssh keeps an option's first value, so they also beat
+// ~/.ssh/config, which still supplies the rest (IdentityFile, Port, User, HostName).
 var sshOptions = []string{
-	"-F", "/dev/null",
 	"-o", "BatchMode=yes",
 	"-o", "StrictHostKeyChecking=yes",
 	"-o", "UpdateHostKeys=no",
