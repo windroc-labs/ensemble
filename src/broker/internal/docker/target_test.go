@@ -143,11 +143,17 @@ func TestTargetSettings(t *testing.T) {
 
 func TestSSHArgsOverrideLaterOptions(t *testing.T) {
 	args := SSHArgs([]string{"-o", "ConnectTimeout=30", "-o", "ForwardAgent=yes", "-o", "ForwardX11=yes", "-T", "-l", "u", "--", "pc", "docker", "system", "dial-stdio"})
-	if !slices.Equal(args[:2], []string{"-F", "/dev/null"}) || !slices.Equal(args[len(args)-4:], []string{"pc", "docker", "system", "dial-stdio"}) {
+	if slices.Contains(args, "-F") || !slices.Equal(args[:2], []string{"-o", "BatchMode=yes"}) || !slices.Equal(args[len(args)-4:], []string{"pc", "docker", "system", "dial-stdio"}) {
 		t.Fatalf("%q", args)
 	}
+	// The user's ~/.ssh/config applies; a file given here stands in for it, so the runner's own config cannot leak in.
+	identity := filepath.Join(t.TempDir(), "id_ed25519_pc")
+	config := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(config, []byte("Host pc\n  IdentityFile "+identity+"\n  Port 2222\n  User other\n  ForwardAgent yes\n  PasswordAuthentication yes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// ssh -G prints the configuration a connection would use, without connecting.
-	out, err := exec.Command(SSHPath, append([]string{"-G"}, args[:len(args)-3]...)...).Output()
+	out, err := exec.Command(SSHPath, append([]string{"-G", "-F", config}, args[:len(args)-3]...)...).Output()
 	if err != nil {
 		t.Fatalf("%s -G: %v", SSHPath, err)
 	}
@@ -162,7 +168,7 @@ func TestSSHArgsOverrideLaterOptions(t *testing.T) {
 		"batchmode": "yes", "stricthostkeychecking": "true", "updatehostkeys": "false",
 		"passwordauthentication": "no", "kbdinteractiveauthentication": "no", "gssapiauthentication": "no",
 		"hostbasedauthentication": "no", "pubkeyauthentication": "true", "preferredauthentications": "publickey",
-		"controlmaster": "false", "user": "u", "hostname": "pc",
+		"controlmaster": "false", "user": "u", "hostname": "pc", "identityfile": identity, "port": "2222",
 	} {
 		if got[key] != want {
 			t.Errorf("%s: got %q, want %q", key, got[key], want)

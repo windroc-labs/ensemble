@@ -58,8 +58,9 @@ Only the broker reads the table: `ensemble-broker target` prints the configured 
 per address when `host` or `hosts` is set), the default one, and each daemon's ID or why it cannot be reached. The broker and the session send
 every docker call to a daemon it lists, whatever `DOCKER_HOST`, `DOCKER_CONTEXT` or `DOCKER_CONFIG` say:
 
-- SSH ignores `~/.ssh/config`, so the address carries the user and port. Authentication is key-only: the default key
-  files or the agent at `SSH_AUTH_SOCK`. Agent, X11 and port forwarding are off.
+- SSH reads `~/.ssh/config`: its `User`, `Port`, `HostName` and `IdentityFile` for the address apply. Authentication
+  is key-only: the config's or default key files, or the agent at `SSH_AUTH_SOCK`. Agent, X11 and port forwarding are
+  off, whatever the config says.
 - The host key must already be in `~/.ssh/known_hosts`. A new key is never accepted, and a changed key is refused.
 - The remote login shell must find `docker` on its PATH. The Docker Engine must be version 26 or newer.
 - Before any build or credential write, each broker command checks the target once. Start fails `docker_unreachable`

@@ -50,7 +50,6 @@ func ValidEnvItem(item string) bool {
 
 // sshOptions come before docker's own ssh arguments: ssh keeps an option's first value.
 var sshOptions = []string{
-	"-F", "/dev/null",
 	"-o", "BatchMode=yes",
 	"-o", "StrictHostKeyChecking=yes",
 	"-o", "UpdateHostKeys=no",

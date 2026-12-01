@@ -43,7 +43,7 @@ class TargetGuideTest(Case):
         ):
             self.assertIn(want, egress)
         mac = section(text, "Linux target")
-        for want in ("SSH_AUTH_SOCK", "-F none", "The server may need to be upgraded"):
+        for want in ("SSH_AUTH_SOCK", "IdentityFile", "The server may need to be upgraded"):
             self.assertIn(want, mac)
         self.assertIn(
             "gh auth logout -h github.com", section(text, "Nothing to keep on the target")
