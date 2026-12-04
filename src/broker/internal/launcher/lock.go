@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,8 +50,7 @@ func (h Host) inspectLock(ctx context.Context, d Daemon, ref string) (lockContai
 	return found[0], nil
 }
 
-// lockBusy is busy when an active container on d, or else on another configured daemon, holds lock: a lock spans
-// every configured daemon, so a daemon that cannot be asked fails the check rather than counting as free.
+// lockBusy is busy when an active container on d, the daemon the start runs on, holds lock; no other daemon is asked.
 func (h Host) lockBusy(ctx context.Context, d Daemon, lock, exclude string) error {
 	holder, err := h.lockHolder(ctx, d, lock, exclude)
 	if err != nil {
@@ -60,19 +58,6 @@ func (h Host) lockBusy(ctx context.Context, d Daemon, lock, exclude string) erro
 	}
 	if holder != nil {
 		return busy(holder)
-	}
-	for _, other := range h.Daemons {
-		if other.Endpoint == d.Endpoint {
-			continue
-		}
-		if holder, err = h.lockHolder(ctx, other, lock, exclude); err != nil {
-			return err
-		}
-		if holder != nil {
-			e := busy(holder)
-			e.Message = fmt.Sprintf("Lock held by %s (%s) on %s.", holder.Container, holder.Owner, other.Endpoint)
-			return e
-		}
 	}
 	return nil
 }
