@@ -1050,7 +1050,6 @@ class DockerHost(Host):
                     "gateway": environment.gateway,
                     "lock": environment.lock,
                     "lock_owner": name,
-                    # Its sessions start only on its daemon, so no other daemon can hold its lock.
                     "lock_scope": "daemon" if environment.daemon else None,
                     "prefetch": environment.prefetch,
                 }

@@ -179,8 +179,9 @@ prefetch = true
 #   plugins   in-image plugin names or pinned sources, added to [hosts.docker] plugins; [] → none
 #   credentials  an opaque credential declaration, sent separately from the caller's; only the broker validates
 #                and merges kinds (caller wins); unset → none
-#   lock      a lock name ([a-z0-9][a-z0-9_.-]{0,62}): one running container per name; a locked run keeps its
-#             container and lock until its user closes it or its client exits; unset → none
+#   lock      a lock name ([a-z0-9][a-z0-9_.-]{0,62}): one running container per name (with daemon: per name on that
+#             daemon, the only one asked); a locked run keeps its container and lock until its user closes it or its
+#             client exits; unset → none
 #   prefetch  true: clone the input's one Reference `Repo:` at its optional `Ref:` line into the new workspace; the
 #             clone token is temporary; container credentials come only from explicit declarations
 #   daemon    "local": the Mac's Docker Desktop, whatever the Docker target is; unset → the target's default daemon.
