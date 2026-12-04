@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Docker broker protocol 44",
+  "title": "Docker broker protocol 45",
   "$comment": "Changes to the protocol format defined by this schema require bumping Version in src/broker/internal/protocol/protocol.go.",
   "$ref": "#/$defs/manifest",
   "$defs": {
@@ -295,6 +295,10 @@
             }
           ]
         },
+        "lock_scope": {
+          "$comment": "daemon: the lock check asks only the start's daemon, which its environment pins; absent: every configured daemon.",
+          "const": "daemon"
+        },
         "gateway": {
           "$comment": "The egress proxy's caller network key (windroc.egress.networks); absent: workers.",
           "type": "string",
@@ -436,6 +440,9 @@
         ],
         "lock_owner": [
           "lock"
+        ],
+        "lock_scope": [
+          "lock"
         ]
       }
     },
@@ -462,7 +469,7 @@
       "type": "object",
       "properties": {
         "protocol_version": {
-          "const": "44"
+          "const": "45"
         }
       },
       "required": [

@@ -1495,6 +1495,7 @@ ENVIRONMENT = EnvironmentSpec(
     lock="dummy-lock",
 )
 PREFETCHED = replace(ENVIRONMENT, prefetch={"repo": "o/r", "ref": "main"})
+PINNED = replace(ENVIRONMENT, daemon="local")
 HOLDER = {"container": "ensemble-other-" + "d" * 32, "owner": "other"}
 
 
@@ -1589,7 +1590,21 @@ class EnvironmentTest(StartBase):
         self.host._preflight("w", self.launch, {**self.METADATA, "environment": unlocked})
         self.assertEqual(self.order, ["version"])
         self.start(environment=unlocked)
-        self.assertFalse({"lock", "lock_owner"} & set(self.manifest()))
+        self.assertFalse({"lock", "lock_owner", "lock_scope"} & set(self.manifest()))
+
+    def test_a_pinned_daemon_scopes_the_lock_to_it(self):
+        self.start(environment=carried(PINNED))
+        manifest = self.manifest()
+        self.assertEqual((manifest["lock"], manifest["lock_scope"]), ("dummy-lock", "daemon"))
+
+    def test_a_pinned_daemon_without_a_lock_sends_no_scope(self):
+        self.start(environment=carried(replace(PINNED, lock=None)))
+        self.assertFalse({"lock", "lock_scope"} & set(self.manifest()))
+
+    def test_a_resume_scopes_the_lock_by_its_stored_environment(self):
+        self.resumable(PINNED.persisted())
+        self.start(resume="1")
+        self.assertEqual(self.manifest()["lock_scope"], "daemon")
 
     def test_build_uses_the_base_image_and_plugins(self):
         self.host.plugins = (BETA,)
@@ -1627,11 +1642,12 @@ class EnvironmentTest(StartBase):
         self.start(environment=carried(ENVIRONMENT))
         manifest = self.manifest()
         self.assertEqual(
-            {key: manifest.get(key) for key in ("gateway", "lock", "lock_owner")},
+            {key: manifest.get(key) for key in ("gateway", "lock", "lock_owner", "lock_scope")},
             {
                 "gateway": "mini-op",
                 "lock": "dummy-lock",
                 "lock_owner": "w",
+                "lock_scope": None,
             },
         )
         self.assertNotIn("prefetch", manifest)
@@ -2237,7 +2253,7 @@ class ReclaimTest(Base):
             ],
         }
         popen = FakePopen(
-            (b'{"protocol_version": "44"}\n', b"", 0), (json.dumps(down).encode(), b"", 0)
+            (b'{"protocol_version": "45"}\n', b"", 0), (json.dumps(down).encode(), b"", 0)
         )
         self.spawn_mock.side_effect = popen
         with mock.patch("sys.argv", [module.__file__, DOCKER]):

@@ -187,7 +187,7 @@ func (h Host) Start(ctx context.Context, path string) (result StartResult, retEr
 			return StartResult{}, err
 		}
 		defer lock.Close()
-		if err := h.lockBusy(ctx, d, m.Lock, ""); err != nil {
+		if err := h.lockBusy(ctx, d, m, ""); err != nil {
 			return StartResult{}, err
 		}
 	}
@@ -334,7 +334,7 @@ func (h Host) boot(ctx context.Context, l launch, args []string, lap func(phase 
 	}
 	lap("create")
 	if l.m.Lock != "" {
-		if err := h.lockBusy(ctx, l.d, l.m.Lock, l.c); err != nil {
+		if err := h.lockBusy(ctx, l.d, l.m, l.c); err != nil {
 			return ClientVersions{}, err
 		}
 	}

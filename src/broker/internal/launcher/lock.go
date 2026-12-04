@@ -51,21 +51,25 @@ func (h Host) inspectLock(ctx context.Context, d Daemon, ref string) (lockContai
 	return found[0], nil
 }
 
-// lockBusy is busy when an active container on d, or else on another configured daemon, holds lock: a lock spans
-// every configured daemon, so a daemon that cannot be asked fails the check rather than counting as free.
-func (h Host) lockBusy(ctx context.Context, d Daemon, lock, exclude string) error {
-	holder, err := h.lockHolder(ctx, d, lock, exclude)
+// lockBusy is busy when an active container on d, or else on another configured daemon, holds m's lock: a lock spans
+// every configured daemon, so a daemon that cannot be asked fails the check rather than counting as free. A lock
+// scoped to d spans d alone: its environment starts on no other daemon.
+func (h Host) lockBusy(ctx context.Context, d Daemon, m Manifest, exclude string) error {
+	holder, err := h.lockHolder(ctx, d, m.Lock, exclude)
 	if err != nil {
 		return err
 	}
 	if holder != nil {
 		return busy(holder)
 	}
+	if m.LockScope == LockScopeDaemon {
+		return nil
+	}
 	for _, other := range h.Daemons {
 		if other.Endpoint == d.Endpoint {
 			continue
 		}
-		if holder, err = h.lockHolder(ctx, other, lock, exclude); err != nil {
+		if holder, err = h.lockHolder(ctx, other, m.Lock, exclude); err != nil {
 			return err
 		}
 		if holder != nil {

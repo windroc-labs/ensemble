@@ -107,6 +107,27 @@ func TestManifestLock(t *testing.T) {
 	}
 }
 
+// lock_scope "daemon" narrows a lock to the start's daemon; it names no other scope and needs a lock.
+func TestManifestLockScope(t *testing.T) {
+	scoped := func(scope any) []byte {
+		return withFields(t, map[string]any{"lock": "x", "lock_owner": "session 1", "lock_scope": scope})
+	}
+	if m, err := ParseManifest(scoped("daemon")); err != nil || m.LockScope != LockScopeDaemon {
+		t.Fatalf("%+v %v", m.LockScope, err)
+	}
+	if m, err := ParseManifest(withFields(t, map[string]any{"lock": "x", "lock_owner": "session 1"})); err != nil || m.LockScope != "" {
+		t.Fatalf("unscoped lock: %q %v", m.LockScope, err)
+	}
+	for _, scope := range []any{"", "all", "Daemon", "daemon\n", nil, true} {
+		if _, err := ParseManifest(scoped(scope)); code(t, err) != protocol.ManifestRejected {
+			t.Errorf("accepted lock_scope %v", scope)
+		}
+	}
+	if _, err := ParseManifest(withFields(t, map[string]any{"lock_scope": "daemon"})); code(t, err) != protocol.ManifestRejected {
+		t.Error("accepted lock_scope without a lock")
+	}
+}
+
 func TestManifestWorkspace(t *testing.T) {
 	data := fixtureBytes(t, "manifest-valid")
 	with := func(workspace string) (Manifest, error) {

@@ -2148,6 +2148,88 @@
     }
   },
   {
+    "name": "manifest-lock-scope-daemon",
+    "valid": true,
+    "expected": {
+      "stage": "schema",
+      "exit_code": 0,
+      "error_code": null
+    },
+    "data": {
+      "client": "claude",
+      "name": "worker_1",
+      "generation": "0123456789abcdef0123456789abcdef",
+      "daemon": "8f1c2d3e-0a4b-4c5d-9e6f-a1b2c3d4e5f6",
+      "image": "ensemble-worker:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cwd": "/Users/example/src/project",
+      "workspace": "ensemble-ws-worker_1",
+      "state": "new",
+      "claude_dir": "/home/agent/.ensemble-state/claude",
+      "claude_account": "work",
+      "hook_path": "/usr/local/bin/ensemble-session",
+      "labels": {
+        "team": "crew"
+      },
+      "lock": "dummy-lock",
+      "lock_owner": "worker_1",
+      "lock_scope": "daemon"
+    }
+  },
+  {
+    "name": "manifest-lock-scope-unknown",
+    "valid": false,
+    "expected": {
+      "stage": "schema",
+      "exit_code": 3,
+      "error_code": "manifest_rejected"
+    },
+    "data": {
+      "client": "claude",
+      "name": "worker_1",
+      "generation": "0123456789abcdef0123456789abcdef",
+      "daemon": "8f1c2d3e-0a4b-4c5d-9e6f-a1b2c3d4e5f6",
+      "image": "ensemble-worker:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cwd": "/Users/example/src/project",
+      "workspace": "ensemble-ws-worker_1",
+      "state": "new",
+      "claude_dir": "/home/agent/.ensemble-state/claude",
+      "claude_account": "work",
+      "hook_path": "/usr/local/bin/ensemble-session",
+      "labels": {
+        "team": "crew"
+      },
+      "lock": "dummy-lock",
+      "lock_owner": "worker_1",
+      "lock_scope": "all"
+    }
+  },
+  {
+    "name": "manifest-lock-scope-without-lock",
+    "valid": false,
+    "expected": {
+      "stage": "schema",
+      "exit_code": 3,
+      "error_code": "manifest_rejected"
+    },
+    "data": {
+      "client": "claude",
+      "name": "worker_1",
+      "generation": "0123456789abcdef0123456789abcdef",
+      "daemon": "8f1c2d3e-0a4b-4c5d-9e6f-a1b2c3d4e5f6",
+      "image": "ensemble-worker:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cwd": "/Users/example/src/project",
+      "workspace": "ensemble-ws-worker_1",
+      "state": "new",
+      "claude_dir": "/home/agent/.ensemble-state/claude",
+      "claude_account": "work",
+      "hook_path": "/usr/local/bin/ensemble-session",
+      "labels": {
+        "team": "crew"
+      },
+      "lock_scope": "daemon"
+    }
+  },
+  {
     "name": "manifest-lock-max",
     "valid": true,
     "expected": {

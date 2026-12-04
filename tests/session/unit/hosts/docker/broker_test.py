@@ -164,8 +164,8 @@ class ResponseTest(Case):
             self.assertNotIsInstance(raised.exception, BrokerError)
 
     def test_target_fails_at_the_handshake_of_an_older_broker(self):
-        fake = FakeBroker((0, '{"protocol_version": "43"}\n', ""))
-        with self.assertRaisesRegex(SessionError, "protocol '43', want '44'"):
+        fake = FakeBroker((0, '{"protocol_version": "44"}\n', ""))
+        with self.assertRaisesRegex(SessionError, "protocol '44', want '45'"):
             Broker(fake).target()
         self.assertEqual(fake.calls, [argv("version")])
 

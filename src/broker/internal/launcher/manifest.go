@@ -28,12 +28,16 @@ type Manifest struct {
 	ClaudeAccount                                                                                              string // "" for other clients
 	Secrets                                                                                                    []Secret
 	Lock, LockOwner                                                                                            string
+	LockScope                                                                                                  string // "": every configured daemon
 	Gateway                                                                                                    string // the egress proxy's caller network key
 	Prefetch                                                                                                   *Prefetch
 }
 
 // Prefetch's Ref is a branch or tag; "": the default branch.
 type Prefetch struct{ Repo, Ref string }
+
+// LockScopeDaemon scopes a lock to the start's own daemon: its environment runs on no other.
+const LockScopeDaemon = "daemon"
 
 // Secret's File is its name in the container's secrets directory.
 type Secret struct{ Item, File string }
@@ -119,7 +123,7 @@ func ParseManifest(data []byte) (Manifest, error) {
 	var m Manifest
 	targets := map[string]*string{"name": &m.Name, "generation": &m.Generation, "daemon": &m.Daemon, "image": &m.Image,
 		"cwd": &m.CWD, "workspace": &m.Workspace, "state": &m.State, "client": &m.Client, "claude_dir": &m.ClaudeDir, "codex_dir": &m.CodexDir,
-		"opencode_dir": &m.OpencodeDir, "hook_path": &m.HookPath, "lock": &m.Lock, "lock_owner": &m.LockOwner, "gateway": &m.Gateway}
+		"opencode_dir": &m.OpencodeDir, "hook_path": &m.HookPath, "lock": &m.Lock, "lock_owner": &m.LockOwner, "lock_scope": &m.LockScope, "gateway": &m.Gateway}
 	for key, raw := range fields {
 		if key == "labels" || key == "opencode_providers" || key == "claude_account" || key == "prefetch" || key == "credentials" || key == "environment_credentials" {
 			continue
@@ -170,6 +174,9 @@ func ParseManifest(data []byte) (Manifest, error) {
 	_, hasOwner := fields["lock_owner"]
 	if hasLock != hasOwner || hasLock && (!ValidLock(m.Lock) || strings.TrimSpace(m.LockOwner) == "") {
 		return reject("lock requires a valid lock name and nonempty lock_owner")
+	}
+	if _, ok := fields["lock_scope"]; ok && (!hasLock || m.LockScope != LockScopeDaemon) {
+		return reject("lock_scope must be %q, with a lock", LockScopeDaemon)
 	}
 	if _, ok := fields["gateway"]; !ok {
 		m.Gateway = workersKey
