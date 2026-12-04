@@ -29,11 +29,22 @@ func lockOnly(w *lockWorld) *fakeDocker {
 	}}
 }
 
-// A lock spans every configured daemon: a start checks the one it is placed on, then each other one.
-func TestLockIteratesDaemons(t *testing.T) {
+// assertNoLockQuery fails when d was asked about any lock.
+func assertNoLockQuery(t *testing.T, d *fakeDocker) {
+	t.Helper()
+	for _, c := range d.calls {
+		if c[0] == "ps" && strings.HasPrefix(flag(c, "--filter"), "label="+lockLabel+"=") {
+			t.Fatalf("lock asked on a daemon the start does not run on: %q", d.calls)
+		}
+	}
+}
+
+// A lock is checked only on the daemon a start runs on: another configured daemon is never asked.
+func TestLockChecksOnlyItsDaemon(t *testing.T) {
 	t.Run("held on the other daemon", lockHeldOnOtherDaemon)
 	t.Run("other daemon unreachable", lockOtherDaemonUnreachable)
 	t.Run("held at another remote address", lockHeldAtAnotherRemoteAddress)
+	t.Run("own daemon unreachable", lockOwnDaemonUnreachable)
 }
 
 // Every remote address is named remote: the start's own daemon is told apart by its endpoint.
@@ -42,17 +53,17 @@ func lockHeldAtAnotherRemoteAddress(t *testing.T) {
 	holding.add("ensemble-holder-1", "running", map[string]string{lockLabel: "dummy", ownerLabel: "holder"})
 	h, _, _ := starting.host(t, "worker_1")
 	h.Env = &fakeEnv{}
+	other := lockOnly(holding)
 	h.Daemons = []Daemon{
 		{Name: DaemonRemote, Endpoint: remoteEndpoint, Remote: true, Runner: h.Daemons[0].Runner},
-		{Name: DaemonRemote, Endpoint: "ssh://u@ts", Remote: true, Runner: lockOnly(holding)},
+		{Name: DaemonRemote, Endpoint: "ssh://u@ts", Remote: true, Runner: other},
 		{Name: DaemonLocal, Endpoint: localEndpoint, Runner: lockOnly(newLockWorld())},
 	}
-	_, err := h.Start(context.Background(), lockedManifest(t, nil))
-	e := protoErr(t, err)
-	if e.Code != protocol.Busy || e.Holder == nil || e.Holder.Container != "ensemble-holder-1" || !strings.Contains(e.Message, "ssh://u@ts") {
-		t.Fatalf("%+v %+v", e, e.Holder)
+	if _, err := h.Start(context.Background(), lockedManifest(t, nil)); err != nil {
+		t.Fatal(err)
 	}
-	starting.assertFinal(t, 0)
+	assertNoLockQuery(t, other)
+	starting.assertFinal(t, 1)
 }
 
 func lockHeldOnOtherDaemon(t *testing.T) {
@@ -61,47 +72,59 @@ func lockHeldOnOtherDaemon(t *testing.T) {
 		holding.add("ensemble-holder-1", "running", map[string]string{lockLabel: "dummy", ownerLabel: "holder"})
 		h, _, _ := starting.host(t, "worker_1")
 		h.Env = &fakeEnv{}
-		started := h.Daemons[0].Runner
+		started, other := h.Daemons[0].Runner, lockOnly(holding)
 		var secrets []any
 		if holderLocal {
-			h = onTwo(h, started, lockOnly(holding))
+			h = onTwo(h, started, other)
 		} else {
-			h = onTwo(h, lockOnly(holding), started)
+			h = onTwo(h, other, started)
 			secrets = []any{secret(miniPassword, "mini-password")}
 		}
-		_, err := h.Start(context.Background(), lockedManifest(t, secrets))
-		e := protoErr(t, err)
-		peer := remoteEndpoint
-		if holderLocal {
-			peer = localEndpoint
+		if _, err := h.Start(context.Background(), lockedManifest(t, secrets)); err != nil {
+			t.Fatalf("holder on the local daemon %v: %v", holderLocal, err)
 		}
-		if e.Code != protocol.Busy || e.Holder == nil || e.Holder.Container != "ensemble-holder-1" || e.Holder.Owner != "holder" ||
-			!strings.Contains(e.Message, peer) {
-			t.Fatalf("holder on the local daemon %v: %+v %+v", holderLocal, e, e.Holder)
-		}
-		starting.assertFinal(t, 0)
+		assertNoLockQuery(t, other)
+		starting.assertFinal(t, 1)
 	}
 }
 
+// A pinned local worker with a lock starts while the remote target is down.
 func lockOtherDaemonUnreachable(t *testing.T) {
+	starting := newLockWorld()
+	h, _, local := starting.host(t, "worker_1")
+	h.Env = &fakeEnv{}
+	remote := &fakeDocker{respond: func([]string, []byte) ([]byte, error) { return nil, unreachableErr }}
+	h = onTwo(h, remote, local)
+	if _, err := h.Start(context.Background(), lockedManifest(t, []any{secret(miniPassword, "mini-password")})); err != nil {
+		t.Fatal(err)
+	}
+	if len(remote.calls) != 0 {
+		t.Fatalf("the unreachable daemon was asked: %q", remote.calls)
+	}
+	starting.assertFinal(t, 1)
+}
+
+// The start's own daemon not answering the lock query still fails the start, before any container runs.
+func lockOwnDaemonUnreachable(t *testing.T) {
 	w := &world{labels: goodLabels()}
 	h, local := startHost(w, &fakeCreds{})
 	base := local.respond
 	local.respond = func(args []string, stdin []byte) ([]byte, error) {
 		if args[0] == "ps" && strings.HasPrefix(flag(args, "--filter"), "label="+lockLabel+"=") {
-			return nil, nil
+			return nil, unreachableErr
 		}
 		return base(args, stdin)
 	}
 	h.Env = &fakeEnv{}
-	remote := &fakeDocker{respond: func([]string, []byte) ([]byte, error) { return nil, unreachableErr }}
-	h = onTwo(h, remote, local)
+	other := lockOnly(newLockWorld())
+	h = onTwo(h, other, local)
 	h.Home = t.TempDir()
 	_, err := h.Start(context.Background(), lockedManifest(t, []any{secret(miniPassword, "mini-password")}))
 	e := protoErr(t, err)
-	if e.Code != protocol.DockerUnreachable || !strings.Contains(e.Message, remoteEndpoint) {
+	if e.Code != protocol.DockerUnreachable || !strings.Contains(e.Message, unreachableErr.Endpoint) {
 		t.Fatalf("%+v", e)
 	}
+	assertNoLockQuery(t, other)
 	stateRemoved := false
 	for _, c := range local.calls {
 		if len(c) > 1 && c[0] == "run" && c[1] == "--detach" {

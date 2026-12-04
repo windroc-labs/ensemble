@@ -28,9 +28,8 @@ hosts both set)"). Add each address's host key to `~/.ssh/known_hosts` under tha
 - A resume, close or `workspace-rm` finds the session's daemon by ID through any listed address that answers it. A
   resume through another address than the session's last start rewrites `daemon.json` with that address, which the
   Mac-side state reads then dial.
-- A lock check asks every listed address. While any of them does not answer, a start with a lock fails
-  `docker_unreachable` naming it, even when another address reaches the same machine: the broker cannot tell which
-  machine a silent address is.
+- A lock check asks only the daemon the start runs on. Another listed address, or the local Docker Desktop, that does
+  not answer no longer fails a start with a lock; the start's own daemon not answering still fails it.
 - Every listed address is trusted alike: any of them may run a worker without `local_secrets` credentials, and the
   broker takes the daemon ID each one reports.
 
@@ -85,9 +84,8 @@ Where a worker runs:
   listed item (`manifest_rejected`), so those credentials never leave the Mac. It never moves a worker. A role that
   asks for the mini-op credentials outside the mini-op environment fails that way.
 - With a remote target, `ensemble-session ls` and sweep cover both daemons. A daemon that does not answer is named on
-  stderr; its workers are not listed, not closed, and their volumes stay. A lock held on either daemon makes a start
-  `busy`, naming the holder and its daemon; a start with a lock fails `docker_unreachable` while the other daemon
-  cannot be asked.
+  stderr; its workers are not listed, not closed, and their volumes stay. A start checks its lock only on the daemon it
+  runs on: a holder on the other daemon does not make it `busy`, and the other daemon not answering does not fail it.
 - `close` and `workspace-rm` take `--daemon <ID>`; `build` takes an optional one, building on the default daemon
   `ensemble-broker target` reports without it; a start's manifest names its `daemon`. A daemon ID no configured daemon
   has fails `docker_unreachable`, naming it and the configured daemons.
