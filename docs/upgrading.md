@@ -1,5 +1,17 @@
 # Upgrading
 
+## Broker protocol 45: a pinned environment's lock asks only its daemon
+
+Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different
+protocols refuse each other.
+
+- A start or resume of an environment that sets both `lock` and `daemon`, such as mini-op (`daemon = "local"`), asks
+  only that daemon about its lock. While the remote target is down, mini-op starts and resumes on the Mac; it fails
+  `docker_unreachable` only when the Mac's Docker Desktop cannot be asked.
+- A start manifest may carry `"lock_scope": "daemon"`, only beside `lock`; the session sends it for such an environment.
+- An environment with a `lock` and no `daemon` still asks every listed address and fails `docker_unreachable` while any
+  of them does not answer.
+
 ## Broker protocol 44: ordered remote Docker targets
 
 Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different
@@ -22,15 +34,15 @@ hosts both set)"). Add each address's host key to `~/.ssh/known_hosts` under tha
   does not answer stays, with its reason, so one check waits at most 15 s however many addresses are down.
 - A new session that names no daemon and holds no lock starts on the first listed address that answered, else on the
   local Docker Desktop. Its harness logs each address it skipped, `ensemble-session: docker: <address> unreachable
-  (<reason>)`, the last line ending `; starting on <daemon>`. A start with a lock uses only the first address and
-  fails `docker_unreachable` while it does not answer. An environment with `daemon = "local"` and `local_secrets` work
-  as before.
+  (<reason>)`, the last line ending `; starting on <daemon>`. A start with a lock and no `daemon` uses only the first
+  address and fails `docker_unreachable` while it does not answer. An environment with `daemon = "local"` and
+  `local_secrets` work as before.
 - A resume, close or `workspace-rm` finds the session's daemon by ID through any listed address that answers it. A
   resume through another address than the session's last start rewrites `daemon.json` with that address, which the
   Mac-side state reads then dial.
-- A lock check asks every listed address. While any of them does not answer, a start with a lock fails
-  `docker_unreachable` naming it, even when another address reaches the same machine: the broker cannot tell which
-  machine a silent address is.
+- A lock check asks every listed address (since protocol 45, only when its environment names no `daemon`). While any
+  of them does not answer, a start with a lock fails `docker_unreachable` naming it, even when another address reaches
+  the same machine: the broker cannot tell which machine a silent address is.
 - Every listed address is trusted alike: any of them may run a worker without `local_secrets` credentials, and the
   broker takes the daemon ID each one reports.
 
@@ -87,7 +99,7 @@ Where a worker runs:
 - With a remote target, `ensemble-session ls` and sweep cover both daemons. A daemon that does not answer is named on
   stderr; its workers are not listed, not closed, and their volumes stay. A lock held on either daemon makes a start
   `busy`, naming the holder and its daemon; a start with a lock fails `docker_unreachable` while the other daemon
-  cannot be asked.
+  cannot be asked (since protocol 45, only when its environment names no `daemon`).
 - `close` and `workspace-rm` take `--daemon <ID>`; `build` takes an optional one, building on the default daemon
   `ensemble-broker target` reports without it; a start's manifest names its `daemon`. A daemon ID no configured daemon
   has fails `docker_unreachable`, naming it and the configured daemons.

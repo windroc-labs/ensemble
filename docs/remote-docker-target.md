@@ -24,7 +24,8 @@ unreachable (<reason>); starting on the local Docker Desktop …` (one line per 
 follow that decision, even if the target answers again during the start. The check before it (`ensemble-session
 start`, an issue run) prints only `… unreachable (<reason>)` and may build an image locally that the start then does
 not use. The session stays on the Docker Desktop, with a new workspace: the target's volumes stay on the target. A
-start with a lock still fails `docker_unreachable`, and a resume still needs its own daemon.
+start with a lock whose environment names no `daemon` still fails `docker_unreachable`, and a resume still needs its own
+daemon.
 
 The target needs Docker Engine 26 or newer, an SSH server that accepts only keys, and `docker` on the PATH of the SSH
 login shell: `docker --host ssh://…` runs `ssh <host> docker system dial-stdio` there. It needs no bash, `gh`, GitHub
@@ -143,7 +144,8 @@ local_secrets = ["ensemble-broker-env/mini-op-password", "ensemble-broker-env/mi
 ```
 
 The broker asks both at once and a new worker takes the first that answers; both reach one daemon, so sessions
-resume through either. A start with a lock needs every listed address to answer.
+resume through either. A start with a lock needs every listed address to answer, unless its environment names a
+`daemon`: then only that daemon is asked.
 
 ## Egress proxy on the target
 
@@ -195,10 +197,12 @@ egress proxy, prefetch and credential refresh are the Mac's, and its session bel
 The Mac's worker and the target's workers share one view:
 
 - `ensemble-session ls` lists both daemons' workers, and sweep closes ended ones on either.
-- A lock held on one daemon makes a start on the other `busy`, naming the holder and its daemon.
+- A lock held on one daemon makes a start on the other `busy`, naming the holder and its daemon, unless the starting
+  environment names a `daemon`: it runs nowhere else, so its start asks only that daemon (mini-op: only the Mac).
 - While one daemon cannot be reached, `ls` names it on stderr and lists the other's workers. Sweep and reclaim leave
-  its containers and volumes alone, so they are there when it comes back. A start with a lock fails
-  `docker_unreachable`, naming that daemon, rather than taking the lock as free.
+  its containers and volumes alone, so they are there when it comes back. A start with a lock whose environment names
+  no `daemon` fails `docker_unreachable`, naming that daemon, rather than taking the lock as free. mini-op starts and
+  resumes on the Mac while the target is down; it fails only when the Mac's Docker Desktop cannot be asked.
 
 ## Network rules
 
