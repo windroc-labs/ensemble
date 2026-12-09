@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import tomllib
@@ -243,7 +244,8 @@ HAND_CONFIG = (
         for role, d in (("researcher", "Research/"), ("pm", "Product Design/"))
     )
 )
-Result = namedtuple("Result", "code stdout stderr tty pid")
+# echo: whether the terminal still echoed when the run ended (None without one).
+Result = namedtuple("Result", "code stdout stderr tty pid echo")
 ITEMS = ("claude", "codex", "opencode", "docker", "board")
 
 
@@ -271,12 +273,19 @@ def executable(path, text):
 
 
 class Tty:
-    """A pty whose slave is the script's terminal; answers go in as each prompt appears."""
+    """A pty whose slave is the script's terminal; answers go in as each prompt appears.
+    `held`: its output starts stopped (^S, a terminal's scroll lock) and restarts once echo is off, so a script that
+    writes to it before turning echo off blocks."""
 
-    def __init__(self):
+    def __init__(self, *, held=False):
         self.master, self.slave = os.openpty()
         self.path = os.ttyname(self.slave)
-        self.text, self.done = "", False
+        self.text, self.done, self.held, self.echo = "", False, held, None
+        if held:
+            attrs = termios.tcgetattr(self.slave)
+            attrs[0] |= termios.IXON
+            termios.tcsetattr(self.slave, termios.TCSANOW, attrs)
+            os.write(self.master, b"\x13")
         self.lock = threading.Lock()
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
@@ -294,7 +303,22 @@ class Tty:
             with self.lock:
                 self.text += chunk.decode(errors="replace")
 
+    def echoing(self):
+        return bool(termios.tcgetattr(self.slave)[3] & termios.ECHO)
+
+    def release(self, proc):
+        """Restarts held output (^Q) once echo is off; a message if it never goes off."""
+        deadline = time.monotonic() + 30
+        while self.echoing() and proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        echoing = self.echoing()
+        os.write(self.master, b"\x11")
+        return f"the terminal still echoed with its output held:\n{self.text}" if echoing else None
+
     def answer(self, answers, proc):
+        """A reply of None is Ctrl-C (SIGINT to the script's process group) instead of an answer."""
+        if self.held and (missed := self.release(proc)):
+            return missed
         position = 0
         for pattern, reply in answers:
             deadline = time.monotonic() + 30
@@ -303,7 +327,10 @@ class Tty:
                     found = re.compile(pattern).search(self.text, position)
                 if found:
                     position = found.end()
-                    os.write(self.master, (reply + "\n").encode())
+                    if reply is None:
+                        os.killpg(proc.pid, signal.SIGINT)
+                    else:
+                        os.write(self.master, (reply + "\n").encode())
                     break
                 if proc.poll() is not None or time.monotonic() > deadline:
                     return f"no prompt {pattern!r} in terminal output:\n{self.text}"
@@ -312,6 +339,7 @@ class Tty:
 
     def close(self):
         self.done = True
+        self.echo = self.echoing()
         os.close(self.slave)
         os.close(self.master)
         self.reader.join(timeout=5)
@@ -444,14 +472,16 @@ class InstallTest(Case):
         interrupt=None,
         sig=signal.SIGINT,
         group=False,
+        held=False,
     ):
         """`ctty`: what /dev/tty opens, else the terminal, which is also /dev/ttys001.
         `shell`: what runs `script`, as `curl … | bash` does on a Mac: its /bin/bash.
         `interrupt`: a path, or a tuple of them; once each exists, in turn, `sig` (Ctrl-C's SIGINT) to the script's
         process group.
-        `group`: the script leads a process group of its own (Result.pid), as with `interrupt`."""
+        `group`: the script leads a process group of its own (Result.pid), as with `interrupt`.
+        `held`: the terminal's output starts stopped (Tty)."""
         self.log.unlink(missing_ok=True)
-        terminal = Tty() if tty else None
+        terminal = Tty(held=held) if tty else None
         links = (self.root / "dev/tty", self.root / "dev/ttys001")
         for link in links:
             link.unlink(missing_ok=True)
@@ -490,7 +520,8 @@ class InstallTest(Case):
         finally:
             if terminal:
                 terminal.close()
-        result = Result(proc.returncode, out.read_text(), err.read_text(), text, proc.pid)
+        echo = terminal.echo if terminal else None
+        result = Result(proc.returncode, out.read_text(), err.read_text(), text, proc.pid, echo)
         if missed:
             self.fail(f"{missed}\nstderr:\n{result.stderr}\nterminal:\n{result.tty}")
         return result
@@ -732,6 +763,28 @@ class InstallTest(Case):
         self.assert_ok(result)
         self.assertEqual(result.tty.count("Sorry, try again."), 1)
         self.assertNotIn(PASSWORD, result.tty)
+
+    def test_sudo_prompt_shows_with_echo_already_off(self):
+        """A password typed the moment Password: shows is never echoed: with the terminal's output held, echo goes
+        off before the prompt can be written."""
+        result = self.run_install(
+            "--no-docker",
+            "--clients",
+            "claude",
+            answers=[(SUDO_Q, PASSWORD), *[(WRITE_Q, "y")] * 3],
+            held=True,
+        )
+        self.assert_ok(result)
+        self.assertIn("Password:\r\n", result.tty)
+        self.assertNotIn(PASSWORD, result.tty)
+        self.assertTrue(result.echo)
+
+    def test_ctrl_c_at_the_sudo_prompt_turns_echo_back_on(self):
+        result = self.run_install(
+            "--no-docker", "--clients", "claude", answers=[(SUDO_Q, None)], group=True
+        )
+        self.assertEqual(result.code, 130, result.stderr)
+        self.assertTrue(result.echo)
 
     def test_cask_sudo_gets_the_password_from_memory(self):
         """Homebrew's sudo for docker-desktop misses the ticket; the askpass FIFO answers it."""

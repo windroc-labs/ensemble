@@ -51,6 +51,7 @@ prev_context=
 key_stdin=
 password_stdin=
 sudo_mine=
+sudo_tty=
 keepalive=
 deferred=
 feeder=
@@ -469,15 +470,20 @@ sudo_once() {
       die "sudo rejected the password from stdin"
     fi
   else
+    # Echo goes off before the prompt shows: read -s turns it off only after, and echoes a password typed at once.
+    sudo_tty=$(stty -g <&3)
+    stty -echo <&3
     while :; do
       printf 'Password:' >&3
-      IFS= read -rs password <&3 || die "no answer on the terminal"
+      IFS= read -r password <&3 || die "no answer on the terminal"
       printf '\n' >&3
       if printf '%s\n' "$password" | sudo -S -p '' -v 2>/dev/null; then break; fi
       tries=$((tries + 1))
       [ "$tries" -lt 3 ] || die "sudo refused"
       printf 'Sorry, try again.\n' >&3
     done
+    stty "$sudo_tty" <&3
+    sudo_tty=
   fi
   # Until the feeder and keep-alive hold their PIDs a signal waits, so sudo_end has them and askpass_dir to clean up.
   # Not trap '': a subshell forked while a signal is ignored keeps ignoring it, and sudo_end could not stop it.
@@ -519,9 +525,11 @@ EOF
   if [ -n "$deferred" ]; then exit "$deferred"; fi
 }
 
-# Stops the keep-alive and the askpass feeder, and drops the ticket sudo_once made.
+# Stops the keep-alive and the askpass feeder, drops the ticket sudo_once made, and turns echo back on if a run
+# stopped at its prompt.
 sudo_end() {
   local pid
+  if [ -n "$sudo_tty" ]; then stty "$sudo_tty" <&3 2>/dev/null || true; fi
   for pid in $keepalive $feeder; do
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
