@@ -141,15 +141,28 @@ func TestTargetSettings(t *testing.T) {
 	}
 }
 
+// shortHome is a home whose control socket path fits macOS's sun_path, which t.TempDir's does not.
+func shortHome(t *testing.T) string {
+	t.Helper()
+	home, err := os.MkdirTemp("/tmp", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	return home
+}
+
 func TestSSHArgsOverrideLaterOptions(t *testing.T) {
-	args := SSHArgs([]string{"-o", "ConnectTimeout=30", "-o", "ForwardAgent=yes", "-o", "ForwardX11=yes", "-T", "-l", "u", "--", "pc", "docker", "system", "dial-stdio"})
+	home := shortHome(t)
+	args := SSHArgs(home, []string{"-o", "ConnectTimeout=30", "-o", "ForwardAgent=yes", "-o", "ForwardX11=yes", "-T", "-l", "u", "--", "pc", "docker", "system", "dial-stdio"})
 	if slices.Contains(args, "-F") || !slices.Equal(args[:2], []string{"-o", "BatchMode=yes"}) || !slices.Equal(args[len(args)-4:], []string{"pc", "docker", "system", "dial-stdio"}) {
 		t.Fatalf("%q", args)
 	}
 	// The user's ~/.ssh/config applies; a file given here stands in for it, so the runner's own config cannot leak in.
 	identity := filepath.Join(t.TempDir(), "id_ed25519_pc")
 	config := filepath.Join(t.TempDir(), "config")
-	if err := os.WriteFile(config, []byte("Host pc\n  IdentityFile "+identity+"\n  Port 2222\n  User other\n  ForwardAgent yes\n  PasswordAuthentication yes\n"), 0o600); err != nil {
+	if err := os.WriteFile(config, []byte("Host pc\n  IdentityFile "+identity+"\n  Port 2222\n  User other\n  ForwardAgent yes\n  PasswordAuthentication yes\n"+
+		"  ControlMaster yes\n  ControlPath /tmp/user-%C\n  ControlPersist no\n  ServerAliveInterval 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// ssh -G prints the configuration a connection would use, without connecting.
@@ -168,12 +181,54 @@ func TestSSHArgsOverrideLaterOptions(t *testing.T) {
 		"batchmode": "yes", "stricthostkeychecking": "true", "updatehostkeys": "false",
 		"passwordauthentication": "no", "kbdinteractiveauthentication": "no", "gssapiauthentication": "no",
 		"hostbasedauthentication": "no", "pubkeyauthentication": "true", "preferredauthentications": "publickey",
-		"controlmaster": "false", "user": "u", "hostname": "pc", "identityfile": identity, "port": "2222",
+		"controlmaster": "auto", "controlpersist": "600", "serveraliveinterval": "15", "serveralivecountmax": "3", "user": "u", "hostname": "pc", "identityfile": identity, "port": "2222",
 	} {
 		if got[key] != want {
 			t.Errorf("%s: got %q, want %q", key, got[key], want)
 		}
 	}
+	// The broker's own socket, one per target (%C, 40 hex), never the config's.
+	dir := filepath.Join(home, ".ensemble/ssh")
+	if path, ok := strings.CutPrefix(got["controlpath"], dir+"/"); !ok || len(path) != 40 {
+		t.Errorf("controlpath: got %q, want %s/<40 hex>", got["controlpath"], dir)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Errorf("%s: %v %v", dir, info, err)
+	}
+}
+
+func TestSSHArgsConnectAnewWithoutAUsableSocketDir(t *testing.T) {
+	blocked := shortHome(t)
+	if err := os.WriteFile(filepath.Join(blocked, ".ensemble"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	short := shortHome(t)
+	for _, home := range []string{
+		"",
+		"relative/home",
+		filepath.Join(short, "a b"),
+		filepath.Join(short, "a%C"),
+		pad(short, 46),
+		blocked,
+	} {
+		args := SSHArgs(home, []string{"--", "pc", "docker", "system", "dial-stdio"})
+		if !slices.Contains(args, "ControlMaster=no") || !slices.Contains(args, "ControlPath=none") ||
+			slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "ControlPersist") }) {
+			t.Errorf("%q: %q", home, args)
+		}
+	}
+	if entries, err := os.ReadDir(short); err != nil || len(entries) != 0 {
+		t.Errorf("an unusable home got a socket dir: %v %v", entries, err)
+	}
+	// <dir>/<40 hex>.<16 random>, ssh's temporary listener, fills macOS's 103 usable sun_path bytes.
+	if args := SSHArgs(pad(short, 45), nil); !slices.Contains(args, "ControlMaster=auto") {
+		t.Errorf("the longest dir that fits connects anew: %q", args)
+	}
+}
+
+// pad is a home under base whose socket dir is n bytes long.
+func pad(base string, n int) string {
+	return filepath.Join(base, strings.Repeat("p", n-len(base)-len("/")-len("/.ensemble/ssh")))
 }
 
 // remoteDocker is a CLI for target ssh://u@pc whose docker is script and whose ssh wrapper exists.

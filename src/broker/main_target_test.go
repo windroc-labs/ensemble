@@ -74,10 +74,16 @@ func TestSSHModeExecsSystemSSH(t *testing.T) {
 	var argv, env []string
 	t.Setenv("SSH_AUTH_SOCK", "/private/agent.sock")
 	failed := errors.New("exec failed")
-	err := execSSH([]string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"},
+	home, err := os.MkdirTemp("/tmp", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	err = execSSH(home, []string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"},
 		func(p string, a, e []string) error { path, argv, env = p, a, e; return failed })
-	want := append([]string{"ssh"}, docker.SSHArgs([]string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"})...)
-	if path != "/usr/bin/ssh" || !reflect.DeepEqual(argv, want) || argv[2] != "BatchMode=yes" || !slices.Contains(env, "SSH_AUTH_SOCK=/private/agent.sock") {
+	want := append([]string{"ssh"}, docker.SSHArgs(home, []string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"})...)
+	if path != "/usr/bin/ssh" || !reflect.DeepEqual(argv, want) || argv[2] != "BatchMode=yes" ||
+		!slices.Contains(argv, "ControlPath="+home+"/.ensemble/ssh/%C") || !slices.Contains(env, "SSH_AUTH_SOCK=/private/agent.sock") {
 		t.Fatalf("%s %q", path, argv)
 	}
 	if err != failed {
