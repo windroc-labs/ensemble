@@ -78,8 +78,13 @@ func TestSSHModeExecsSystemSSH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
-	err = execSSH(home, []string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"},
+	t.Cleanup(func() {
+		if err := os.RemoveAll(home); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv("HOME", home)
+	err = execSSH([]string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"},
 		func(p string, a, e []string) error { path, argv, env = p, a, e; return failed })
 	want := append([]string{"ssh"}, docker.SSHArgs(home, []string{"-o", "ForwardAgent=yes", "-T", "--", "pc", "docker", "system", "dial-stdio"})...)
 	if path != "/usr/bin/ssh" || !reflect.DeepEqual(argv, want) || argv[2] != "BatchMode=yes" ||

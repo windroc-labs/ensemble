@@ -142,8 +142,7 @@ func readEnvValue(r io.Reader) ([]byte, error) {
 
 func main() {
 	if filepath.Base(os.Args[0]) == "ssh" {
-		home, _ := accountHome() // none: each call connects anew
-		fmt.Fprintln(os.Stderr, "ensemble-broker ssh:", execSSH(home, os.Args[1:], syscall.Exec))
+		fmt.Fprintln(os.Stderr, "ensemble-broker ssh:", execSSH(os.Args[1:], syscall.Exec))
 		os.Exit(255)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -153,9 +152,9 @@ func main() {
 }
 
 // execSSH replaces this process with the system ssh, given the options every connection to a Docker target needs
-// before the docker CLI's own arguments, its control socket under home; it returns only when that fails.
-func execSSH(home string, args []string, exec func(path string, argv, env []string) error) error {
-	return exec(docker.SSHPath, append([]string{"ssh"}, docker.SSHArgs(home, args)...), os.Environ())
+// before the docker CLI's own arguments; it returns only when that fails.
+func execSSH(args []string, exec func(path string, argv, env []string) error) error {
+	return exec(docker.SSHPath, append([]string{"ssh"}, docker.SSHArgs(os.Getenv("HOME"), args)...), os.Environ())
 }
 
 func accountHome() (string, error) {
