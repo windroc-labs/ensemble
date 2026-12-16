@@ -206,6 +206,14 @@ func TestSSHArgsConnectAnewWithoutAUsableSocketDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(blocked, ".ensemble"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// ssh exits 255 instead of connecting anew when it cannot bind in the dir, as in one left by a run as root.
+	readOnly := shortHome(t)
+	if err := os.MkdirAll(filepath.Join(readOnly, ".ensemble/ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(readOnly, ".ensemble/ssh"), 0o500); err != nil {
+		t.Fatal(err)
+	}
 	short := shortHome(t)
 	for _, home := range []string{
 		"",
@@ -214,6 +222,7 @@ func TestSSHArgsConnectAnewWithoutAUsableSocketDir(t *testing.T) {
 		filepath.Join(short, "a%C"),
 		pad(short, 46),
 		blocked,
+		readOnly,
 	} {
 		args := SSHArgs(home, []string{"--", "pc", "docker", "system", "dial-stdio"})
 		if !slices.Contains(args, "ControlMaster=no") || !slices.Contains(args, "ControlPath=none") ||

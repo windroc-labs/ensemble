@@ -72,7 +72,8 @@ On the Mac:
    `~/.ensemble/ssh`; `ControlMaster`, `ControlPath` and `ControlPersist` in `~/.ssh/config` do not apply. The
    connection closes 10 minutes after its last call, or about 45 seconds after the network drops it, and the next call
    opens a new one. Calls beyond the target's sshd `MaxSessions` (default 10) open their own connection, as do all calls
-   when the home directory's path is longer than 31 characters.
+   when the home directory's path is longer than 31 characters or `~/.ensemble/ssh` is not a directory the user owns
+   and can write.
 3. Check that passwords are refused:
    `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive <user>@<host> true`
    fails with `Permission denied` and asks for no password. Against Windows OpenSSH, a warning about post-quantum

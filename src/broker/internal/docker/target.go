@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/BurntSushi/toml"
 )
@@ -239,10 +240,22 @@ func localSecrets(table map[string]any) ([]string, error) {
 func SSHArgs(home string, args []string) []string {
 	mux := []string{"-o", "ControlMaster=no", "-o", "ControlPath=none"}
 	dir := filepath.Join(home, sshControlDir)
-	if filepath.IsAbs(home) && len(dir) <= maxControlDir && safeControlDir.MatchString(dir) && os.MkdirAll(dir, 0o700) == nil {
+	if filepath.IsAbs(home) && len(dir) <= maxControlDir && safeControlDir.MatchString(dir) && ownWritableDir(dir) {
 		mux = []string{"-o", "ControlMaster=auto", "-o", "ControlPath=" + dir + "/%C", "-o", "ControlPersist=10m"}
 	}
 	return slices.Concat(sshOptions, mux, args)
+}
+
+func ownWritableDir(dir string) bool {
+	if os.MkdirAll(dir, 0o700) != nil {
+		return false
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o300 != 0o300 {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(stat.Uid) == os.Getuid()
 }
 
 func remoteReason(stderr string) string {
