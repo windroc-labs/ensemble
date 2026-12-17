@@ -1618,6 +1618,13 @@ def probe(directory: str) -> str:
         os.close(descriptor)
 
 
+def network_slow_factor(text: str) -> float:
+    value = float(text)
+    if not 1 <= value <= 10:
+        raise ValueError(text)
+    return value
+
+
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attach")
@@ -1628,6 +1635,7 @@ def arguments() -> argparse.ArgumentParser:
     parser.add_argument("--size", type=size, default=SIZE)
     parser.add_argument("--probe")
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--network-slow-factor", type=network_slow_factor)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     return parser
 
@@ -1649,7 +1657,9 @@ def main(argv: list[str] | None = None) -> int:
             or args.size != SIZE
         ):
             parser.error("--serve takes no other option")
-        return serve()
+        return serve(args.network_slow_factor or 1.0)
+    if args.network_slow_factor is not None:
+        parser.error("--network-slow-factor takes --serve")
     if args.command[:1] == ["--"]:
         args.command.pop(0)
     if not args.command or not args.hook_socket:
@@ -1657,10 +1667,10 @@ def main(argv: list[str] | None = None) -> int:
     return supervise(args, None)
 
 
-def serve() -> int:
+def serve(slow: float = 1.0) -> int:
     """A Docker worker container's main process: its client as the launch handoff says."""
     try:
-        found, pending = await_launch(time.monotonic() + LAUNCH_WAIT)
+        found, pending = await_launch(time.monotonic() + LAUNCH_WAIT * slow)
     except (OSError, ValueError) as error:
         print(f"guard: {error}", file=sys.stderr)
         return 1

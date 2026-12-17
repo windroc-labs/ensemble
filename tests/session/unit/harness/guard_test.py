@@ -2714,8 +2714,8 @@ class LaunchTest(Case):
 
 
 class ServeTest(Case):
-    def serve(self, reads, *, clock=(100.0, 100.0, 100.0)):
-        """main(["--serve"]) over stdin `reads`: its code and stderr; it wrote and spawned nothing."""
+    def serve(self, reads, *, clock=(100.0, 100.0, 100.0), argv=("--serve",)):
+        """main(argv) over stdin `reads`: its code and stderr; it wrote and spawned nothing."""
         stderr, times = io.StringIO(), iter(clock)
         with (
             mock.patch.object(guard.time, "monotonic", side_effect=lambda: next(times)),
@@ -2725,7 +2725,7 @@ class ServeTest(Case):
             mock.patch.object(guard.subprocess, "Popen") as spawn,
             mock.patch.object(sys, "stderr", stderr),
         ):
-            code = guard.main(["--serve"])
+            code = guard.main(list(argv))
         write.assert_not_called()
         spawn.assert_not_called()
         return code, stderr.getvalue(), wait
@@ -2733,6 +2733,28 @@ class ServeTest(Case):
     def test_the_handoff_wait_starts_with_the_guard(self):
         _, _, wait = self.serve([b""])
         self.assertEqual(wait.call_args.args[3], guard.LAUNCH_WAIT)
+
+    def test_the_handoff_wait_takes_the_network_slow_factor(self):
+        for factor in ("1", "2.5", "10"):
+            with self.subTest(factor=factor):
+                argv = ("--serve", "--network-slow-factor", factor)
+                _, _, wait = self.serve([b""], argv=argv)
+                self.assertEqual(wait.call_args.args[3], float(factor) * guard.LAUNCH_WAIT)
+
+    def test_a_network_slow_factor_outside_one_to_ten_or_without_serve_is_refused(self):
+        for argv in (
+            ["--serve", "--network-slow-factor", "0.5"],
+            ["--serve", "--network-slow-factor", "11"],
+            ["--serve", "--network-slow-factor", "nan"],
+            ["--serve", "--network-slow-factor", "x"],
+            ["--network-slow-factor", "2", "--hook-socket", "/x", "client"],
+        ):
+            with (
+                self.subTest(argv=argv),
+                mock.patch.object(sys, "stderr", io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                guard.main(argv)
 
     def test_no_or_a_bad_handoff_exits_1_with_its_fixed_message_and_no_client(self):
         for reads, message in (
