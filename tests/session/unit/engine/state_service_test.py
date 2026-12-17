@@ -279,6 +279,20 @@ class LossTest(ServiceCase):
         self.assertTrue(self.volumes.readers[0].killed)
         self.assertEqual(self.ask("s1")[1], b"s1")
 
+    def test_a_reader_reply_waits_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.ask("s1")
+        self.volumes.readers[0].hang = True
+        wait, seen = select.select, []
+
+        def short(readable, writable, broken, timeout=None):
+            seen.append(timeout)
+            return wait(readable, writable, broken, min(timeout or 0.05, 0.05))
+
+        with mock.patch("select.select", short):
+            self.assertEqual(self.errno_of("s1"), errno.ETIMEDOUT)
+        self.assertIn(3 * state_service.REPLY_TIMEOUT, seen)
+
     def test_broken_replies_stop_the_reader(self):
         base = {"errno": None, "message": "", "size": 0, "mtime": 0.0, "entries": []}
         for raw in (

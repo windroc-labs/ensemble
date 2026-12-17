@@ -4116,6 +4116,29 @@ class OwnedHeadlessStartTest(Case):
         with open(os.path.join(self.spawned[2].directory, "request.json"), encoding="utf-8") as f:
             self.assertIsNone(json.load(f)["spec"]["name"])
 
+    def test_the_start_wait_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        wait = 3 * hosted_session.START_WAIT
+        times = iter([0.0, wait - 1, wait + 1])
+        channel = mock.Mock(directory=self.home, log=os.path.join(self.home, "none.log"))
+        channel.status.return_value = {"state": "starting"}
+        with self.assertRaisesRegex(SessionError, f"timed out after {wait + 1:.0f} s"):
+            hosted_session._await_start(
+                channel, lambda: False, clock=lambda: next(times), pause=lambda _s: None
+            )
+
+    def test_a_failed_spawn_outwaits_its_harness_close_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.harness_writes({"state": "starting"})
+        clock = itertools.chain([0.0], itertools.repeat(3 * hosted_session.START_WAIT + 1.0))
+        with (
+            mock.patch("time.monotonic", side_effect=lambda: next(clock)),
+            self.assertRaisesRegex(SessionError, "did not start"),
+        ):
+            self.session_cls.start(self.spec())
+        harness = self.popen.return_value
+        self.assertGreater(harness.wait.call_args_list[0].args[0], 2 * 3 * CLOSE_WAIT)
+
     def test_a_failed_spawn_terminates_its_harness_before_any_kill(self):
         self.harness_writes({"state": "starting"})
         clock = itertools.chain([0.0], itertools.repeat(hosted_session.START_WAIT + 1.0))

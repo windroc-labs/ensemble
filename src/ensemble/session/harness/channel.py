@@ -34,13 +34,12 @@ from ensemble.session.engine.types import (
 )
 from ensemble.session.harness.types import SERVED, Logged, Op
 from ensemble.session.hosts.base import HARNESS_ROOT
-from ensemble.utils import STALE_AGE, append_line, read_regular, save
+from ensemble.utils import STALE_AGE, append_line, network_wait, read_regular, save
 
 HEX = re.compile(r"[0-9a-f]{32}")
 REQUEST_WAIT = 15
 CLOSE_WAIT = 10  # a harness's wait for its worker's confirmed exit
 DRAIN = 30  # a harness's wait for its handlers after that exit
-END_WAIT = CLOSE_WAIT + DRAIN + REQUEST_WAIT
 SLICE = 0.05
 DAY = 24 * 60 * 60
 SAVING = ".tmp-"  # utils.save's temp prefix
@@ -128,6 +127,18 @@ def _remove(path: str) -> None:
             shutil.rmtree(path)
         else:
             os.unlink(path)
+
+
+def close_wait() -> float:
+    return network_wait(CLOSE_WAIT)
+
+
+def request_wait() -> float:
+    return network_wait(REQUEST_WAIT)
+
+
+def end_wait() -> float:
+    return close_wait() + DRAIN + request_wait()
 
 
 class Tie:
@@ -263,13 +274,14 @@ class Channel:
             os.close(self._held)
             self._held = None
 
-    def request(self, op: Op, timeout: float = END_WAIT) -> bool:
+    def request(self, op: Op, timeout: float | None = None) -> bool:
         """True once done: from its holder's handlers, at the worker's confirmed exit; else once
         the harness answered after its handlers drained and let go of its lock (within `timeout`).
         False with no harness; Unanswered unconfirmed or unanswered; SessionError refused.
         """
         if op not in tuple(Op):
             raise ValueError(f"request {op!r}: want one of {', '.join(Op)}")
+        timeout = end_wait() if timeout is None else timeout
         deadline = time.monotonic() + timeout
         if self._exchange({"op": op}, timeout) is None:
             return False
@@ -277,11 +289,13 @@ class Channel:
             time.sleep(SLICE)
         return True
 
-    def ask(self, op: Op, data: Mapping, timeout: float = REQUEST_WAIT) -> dict:
+    def ask(self, op: Op, data: Mapping, timeout: float | None = None) -> dict:
         """Its answer's data; SessionError refused or with no harness, Unanswered unanswered."""
         if op not in SERVED:
             raise ValueError(f"ask {op!r}: want one of {', '.join(SERVED)}")
-        answer = self._exchange({"op": op, "data": dict(data)}, timeout)
+        answer = self._exchange(
+            {"op": op, "data": dict(data)}, request_wait() if timeout is None else timeout
+        )
         if answer is None:
             raise SessionError(f"session harness {self.directory} is gone")
         found = answer.get("data")
@@ -404,7 +418,7 @@ def bound(name: str, state: Mapping) -> Channel | None:
     if owner is None:
         return None
     channel = Channel(owner)
-    deadline = time.monotonic() + REQUEST_WAIT
+    deadline = time.monotonic() + request_wait()
     while channel.alive() and (found := channel.status()).get("state") in (None, "starting"):
         if time.monotonic() > deadline:
             raise Unanswered(f"session harness {owner}: still starting {name}")

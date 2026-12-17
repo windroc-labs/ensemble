@@ -18,7 +18,7 @@ from ensemble.session.engine.types import (
     WorkerHook,
 )
 from ensemble.session.harness import guard
-from ensemble.session.hosts.base import GUARD_WAIT, sent
+from ensemble.session.hosts.base import guard_wait, sent
 from ensemble.session.hosts.docker.hooks import HookWorker
 from ensemble.session.hosts.docker.maintenance import RETRY, Maintenance, run
 from ensemble.session.hosts.managed import QUEUE_MAX, ManagedProcess
@@ -249,7 +249,7 @@ class DockerWorker(ManagedProcess):
                 self.send_frame(b"c", b"{}")
             with self.condition:
                 self.condition.wait_for(
-                    lambda: self.code is not None or self.failure is not None, GUARD_WAIT
+                    lambda: self.code is not None or self.failure is not None, guard_wait()
                 )
         with contextlib.suppress(SessionError):
             self.end_releases()

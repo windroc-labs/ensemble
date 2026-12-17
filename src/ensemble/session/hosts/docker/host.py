@@ -27,7 +27,6 @@ import ensemble.utils
 from ensemble.session.engine import client_state
 from ensemble.session.engine.daemon import (
     CLEARED,
-    RUN_TIMEOUT,
     SESSION_RECORD,
     attach_env,
     capped,
@@ -39,6 +38,7 @@ from ensemble.session.engine.daemon import (
     docker_call,
     load_record,
     result_file,
+    run_timeout,
     save_record,
     ssh_agent,
     state_volume,
@@ -563,7 +563,7 @@ class DockerHost(Host):
         """Tab-separated rows; None without a CLI; Unanswered on failure."""
         argv, env = docker_call(self.docker, *args, daemon=daemon)
         try:
-            res = self.run(argv, env, timeout=RUN_TIMEOUT)
+            res = self.run(argv, env, timeout=run_timeout())
         except FileNotFoundError:
             return None
         except (OSError, subprocess.TimeoutExpired) as error:
@@ -1404,7 +1404,7 @@ class DockerHost(Host):
             daemon=row.daemon,
         )
         try:
-            res = self.run(argv, env, timeout=RUN_TIMEOUT)
+            res = self.run(argv, env, timeout=run_timeout())
         except (OSError, subprocess.TimeoutExpired):
             return Liveness.UNKNOWN
         word = res.stdout.strip() if res.returncode == 0 else ""
@@ -1430,7 +1430,7 @@ class DockerHost(Host):
             daemon=daemon,
         )
         try:
-            result = self.run(argv, env, input=files, timeout=RUN_TIMEOUT)
+            result = self.run(argv, env, input=files, timeout=run_timeout())
         except (OSError, subprocess.TimeoutExpired) as error:
             raise SessionError(f"staging client runtime: {error}") from None
         if result.returncode:
@@ -1451,7 +1451,7 @@ class DockerHost(Host):
             daemon=daemon,
         )
         try:
-            result = self.run(argv, env, input=files, timeout=RUN_TIMEOUT)
+            result = self.run(argv, env, input=files, timeout=run_timeout())
         except (OSError, subprocess.TimeoutExpired) as error:
             raise SessionError(f"staging files: {error}") from None
         if result.returncode:

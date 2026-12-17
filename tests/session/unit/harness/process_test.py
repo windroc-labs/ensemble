@@ -32,7 +32,7 @@ from ensemble.session.engine.types import (
 )
 from ensemble.session.engine.worker import Worker, WorkerState
 from ensemble.session.harness import process
-from ensemble.session.harness.channel import Channel
+from ensemble.session.harness.channel import REQUEST_WAIT, Channel
 from ensemble.session.harness.process import Harness, Turns
 from ensemble.session.harness.types import Op
 from ensemble.session.harness.view import OwnedSession
@@ -1082,6 +1082,11 @@ class WaitingSendTest(Base):
         self.assertIn("request deadline", answer["error"])
         self.assertEqual(owned.inputs, [])
 
+    def test_the_fixed_send_wait_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        with mock.patch("time.monotonic", return_value=0.0):
+            self.assertEqual(process._send_deadline({}), 3 * REQUEST_WAIT - 1)
+
     def test_missing_or_invalid_deadlines_use_a_fixed_bounded_wait(self):
         for value in (None, "bad", True, float("nan"), float("inf")):
             with self.subTest(deadline=value):
@@ -1091,7 +1096,7 @@ class WaitingSendTest(Base):
                 self.queue("a", Op.SEND, data)
                 with mock.patch("time.monotonic", return_value=0.0):
                     self.assertFalse(harness._serve(owned, Op.SEND, data, "a" * 32))
-                with mock.patch("time.monotonic", return_value=process.REQUEST_WAIT):
+                with mock.patch("time.monotonic", return_value=REQUEST_WAIT):
                     self.assertTrue(harness._serve(owned, Op.SEND, data, "a" * 32))
                 reply = os.path.join(self.channel.directory, "replies", "a" * 32 + ".json")
                 with open(reply) as stream:

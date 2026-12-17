@@ -53,7 +53,6 @@ from ensemble.session.engine.types import (
 )
 from ensemble.session.hosts.base import (
     ACTIVITY,
-    GUARD_WAIT,
     HARNESS_ROOT,
     PROMPTED,
     RECORD,
@@ -64,6 +63,7 @@ from ensemble.session.hosts.base import (
     activity,
     checked_events,
     created_events,
+    guard_wait,
     sent,
     tui_lock,
     worker_state,
@@ -572,8 +572,8 @@ def _generation(store: TuiStore, record: Mapping, *, wait: bool) -> Liveness:
 
 
 def settled_liveness(host: Host, name: str, generation: str, *, wait: bool = True) -> Liveness:
-    """Its worker_liveness (SessionError: UNKNOWN); wait: LIVE re-checked for up to GUARD_WAIT s."""
-    deadline = time.monotonic() + GUARD_WAIT
+    """Its worker_liveness (SessionError: UNKNOWN); wait: LIVE re-checked for up to guard_wait() s."""
+    deadline = time.monotonic() + guard_wait()
     while True:
         try:
             found = host.worker_liveness(name, generation)

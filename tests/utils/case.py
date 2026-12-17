@@ -92,6 +92,11 @@ class TreeCase(unittest.TestCase):
     def _case_enter(self, stack: contextlib.ExitStack) -> None:
         pass
 
+    def network_slow_factor(self, factor: float) -> None:
+        """Adds [docker] network_slow_factor to this HOME's config.local.toml."""
+        with open(os.path.join(self.ensemble, "config.local.toml"), "a", encoding="utf-8") as f:
+            f.write(f"\n[docker]\nnetwork_slow_factor = {factor}\n")
+
     def run(self, result=None):
         if foreign := self._case_foreign():
             result = self.defaultTestResult() if result is None else result

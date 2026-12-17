@@ -66,7 +66,7 @@ from ensemble.session.engine.types import (
     Unanswered,
     Usage,
 )
-from ensemble.session.harness.channel import CLOSE_WAIT, SLICE, Channel, Tie
+from ensemble.session.harness.channel import SLICE, Channel, Tie, close_wait
 from ensemble.session.harness.channel import bound as channel_bound
 from ensemble.session.harness.channel import running as channel_running
 from ensemble.session.harness.dispatch import load_handlers
@@ -85,6 +85,7 @@ from ensemble.utils import (
     Status,
     load_class,
     module_roots,
+    network_wait,
     printable_abs,
     probe,
     read_regular,
@@ -108,8 +109,6 @@ def _request(spec: Spec, idle_timeout: float | None) -> tuple[str, Mode]:
 
 POLL = 0.5
 START_WAIT = 60
-# a harness's close on SIGTERM: its worker's end, then its exit confirmed
-TERM_WAIT = 2 * CLOSE_WAIT + 5
 HARNESS = "ensemble.session.harness.process"
 LOG = logging.getLogger("session")
 PROBE_DIR = f"{STATE}/probe"
@@ -501,8 +500,9 @@ def _await_start(
 ) -> dict:
     """harness.json once its harness runs the worker; a phase it names adds its `phase_wait`."""
     clock, pause = clock or time.monotonic, pause or time.sleep
+    start_wait = network_wait(START_WAIT)
     began = clock()
-    phase, deadline = (None, None), began + START_WAIT
+    phase, deadline = (None, None), began + start_wait
     while True:
         gone = ended()  # first: a dead harness's status is final
         status = channel.status()
@@ -514,7 +514,7 @@ def _await_start(
         if (status.get("phase"), status.get("phase_wait")) != phase:
             phase = (status.get("phase"), wait := status.get("phase_wait"))
             deadline = (
-                now + START_WAIT + (wait if isinstance(wait, int | float) and wait > 0 else 0)
+                now + start_wait + (wait if isinstance(wait, int | float) and wait > 0 else 0)
             )
         if now > deadline:
             doing = phase[0] if isinstance(phase[0], str) else "starting"
@@ -772,7 +772,8 @@ class HostedSession(Session):
         if _terminal_less(mode) and harness.poll() is None:
             harness.terminate()
             with contextlib.suppress(subprocess.TimeoutExpired):
-                harness.wait(TERM_WAIT)
+                # its close on SIGTERM: its worker's end, then its exit confirmed
+                harness.wait(2 * close_wait() + 5)
         if harness.poll() is None:
             harness.kill()
         harness.wait()
@@ -1555,19 +1556,19 @@ class Owned:
     def record(self, event: SessionEvent | Stderr | ClientBound) -> None:
         self._session._record(event)
 
-    def stop(self, timeout: float = CLOSE_WAIT) -> list[SessionEvent | Stderr | ClientBound]:
+    def stop(self, timeout: float | None = None) -> list[SessionEvent | Stderr | ClientBound]:
         final = self._final()
         self._session.stop()
         return final + self._ending(timeout)
 
-    def close(self, timeout: float = CLOSE_WAIT) -> list[SessionEvent | Stderr | ClientBound]:
+    def close(self, timeout: float | None = None) -> list[SessionEvent | Stderr | ClientBound]:
         final = self._final()
         self._session.close()
         return final + self._ending(timeout)
 
-    def _ending(self, timeout: float) -> list[SessionEvent | Stderr | ClientBound]:
+    def _ending(self, timeout: float | None) -> list[SessionEvent | Stderr | ClientBound]:
         found: list[SessionEvent | Stderr | ClientBound] = []
-        deadline = time.monotonic() + timeout
+        deadline = time.monotonic() + (close_wait() if timeout is None else timeout)
         while _terminal_less(self._session.mode) and (left := deadline - time.monotonic()) > 0:
             batch, ended = self._session._step(min(POLL, left))
             found += batch

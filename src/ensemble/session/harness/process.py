@@ -30,13 +30,15 @@ from ensemble.session.engine.types import (
     Unanswered,
 )
 from ensemble.session.harness.channel import (
-    CLOSE_WAIT,
     DRAIN,
-    REQUEST_WAIT,
     SLICE,
     Channel,
     encode,
     hung_up,
+    request_wait,
+)
+from ensemble.session.harness.channel import (
+    close_wait as close_wait_default,
 )
 from ensemble.session.harness.dispatch import Dispatch, load_handlers
 from ensemble.session.harness.types import SERVED, Logged, Op
@@ -124,11 +126,12 @@ class Harness:
         channel: Channel,
         *,
         poll: float = POLL,
-        close_wait: float = CLOSE_WAIT,
+        close_wait: float | None = None,
         drain: float = DRAIN,
         caller: int | None = None,
     ) -> None:
-        self._channel, self._poll, self._close_wait, self._drain = channel, poll, close_wait, drain
+        self._channel, self._poll, self._drain = channel, poll, drain
+        self._close_wait = close_wait_default() if close_wait is None else close_wait
         self._caller = caller
         if caller is not None:
             os.set_blocking(caller, False)
@@ -420,7 +423,8 @@ class Harness:
 
 
 def _send_deadline(data: dict) -> float:
-    fallback = time.monotonic() + REQUEST_WAIT - min(1.0, REQUEST_WAIT / 2)
+    wait = request_wait()
+    fallback = time.monotonic() + wait - min(1.0, wait / 2)
     deadline = data.get("_send_deadline")
     if (
         isinstance(deadline, (int, float))

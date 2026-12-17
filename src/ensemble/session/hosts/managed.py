@@ -24,7 +24,7 @@ from ensemble.session.engine.types import (
     WorkerOutput,
 )
 from ensemble.session.harness import guard
-from ensemble.session.hosts.base import GUARD_WAIT, InteractiveProcess
+from ensemble.session.hosts.base import InteractiveProcess, guard_wait
 
 QUEUE_MAX = 8 << 20
 
@@ -211,7 +211,7 @@ class ManagedProcess(InteractiveProcess):
         finally:
             self.proc.stdout.close()
             try:
-                self.proc.wait(timeout=GUARD_WAIT)
+                self.proc.wait(timeout=guard_wait())
             except subprocess.TimeoutExpired:
                 self.fail("guard transport exit unconfirmed")
             with self.condition:
@@ -223,7 +223,7 @@ class ManagedProcess(InteractiveProcess):
 
     def await_start(self) -> None:
         with self.condition:
-            self.condition.wait_for(lambda: self.started or self.failure is not None, GUARD_WAIT)
+            self.condition.wait_for(lambda: self.started or self.failure is not None, guard_wait())
             self.checked()
             if not self.started:
                 self.fail("guard exec confirmation timed out")
@@ -280,7 +280,7 @@ class ManagedProcess(InteractiveProcess):
         self.checked()
         wire = memoryview(guard.frame(kind, data))
         with self.sending:
-            deadline = time.monotonic() + GUARD_WAIT
+            deadline = time.monotonic() + guard_wait()
             while wire:
                 self.checked()
                 left = deadline - time.monotonic()
@@ -305,7 +305,7 @@ class ManagedProcess(InteractiveProcess):
         """
         with self.condition:
             self.condition.wait_for(
-                lambda: self.code is not None or self.failure is not None, GUARD_WAIT
+                lambda: self.code is not None or self.failure is not None, guard_wait()
             )
             if self.code is not None and self.failure is None:
                 raise SessionError(f"worker {self.name}: exited") from error
@@ -351,7 +351,7 @@ class ManagedProcess(InteractiveProcess):
                     lambda: (
                         not self.view_pending or self.failure is not None or self.code is not None
                     ),
-                    GUARD_WAIT,
+                    guard_wait(),
                 )
                 self.checked()
                 if self.code is not None:
@@ -366,7 +366,7 @@ class ManagedProcess(InteractiveProcess):
                     lambda: (
                         self.view is not None or self.failure is not None or self.code is not None
                     ),
-                    GUARD_WAIT,
+                    guard_wait(),
                 )
                 self.checked()
                 if self.view is None:
@@ -394,7 +394,7 @@ class ManagedProcess(InteractiveProcess):
                     raise  # else its exit came first: nothing left to end
             with self.condition:
                 self.condition.wait_for(
-                    lambda: self.code is not None or self.failure is not None, GUARD_WAIT
+                    lambda: self.code is not None or self.failure is not None, guard_wait()
                 )
                 self.checked()
                 if self.code is None:
@@ -403,7 +403,7 @@ class ManagedProcess(InteractiveProcess):
         self.end_releases()
         self.proc.stdin.close()
         try:
-            self.proc.wait(timeout=GUARD_WAIT)
+            self.proc.wait(timeout=guard_wait())
         except subprocess.TimeoutExpired as error:
             raise Unanswered(f"worker {self.name}: guard exit unconfirmed") from error
         self._join(self.reader)
@@ -412,6 +412,6 @@ class ManagedProcess(InteractiveProcess):
 
     def _join(self, thread: threading.Thread | None) -> None:
         if thread is not None:
-            thread.join(timeout=GUARD_WAIT)
+            thread.join(timeout=guard_wait())
             if thread.is_alive():
                 raise Unanswered(f"worker {self.name}: channel still open")

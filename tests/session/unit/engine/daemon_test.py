@@ -38,6 +38,17 @@ class CappedTest(Case):
             capped(["x"], {})
         self.assertEqual(popen.calls[0][2], DEVNULL)
 
+    def test_its_default_limit_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        proc = FakeProc(["x"], hang=True)
+        with (
+            mock.patch("subprocess.Popen", return_value=proc),
+            mock.patch("select.select", return_value=([], [], [])),
+            self.assertRaises(TimeoutExpired) as caught,
+        ):
+            capped(["x"], {})
+        self.assertEqual(caught.exception.timeout, 3 * daemon.RUN_TIMEOUT)
+
     def test_a_silent_process_times_out_and_is_killed(self):
         proc = FakeProc(["x"], hang=True)
         with mock.patch("subprocess.Popen", return_value=proc), self.assertRaises(TimeoutExpired):

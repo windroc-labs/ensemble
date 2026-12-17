@@ -196,6 +196,13 @@ class ManagedProcessTest(Case):
         self.assertFalse(channel.releaser.is_alive())
         self.assertIsNone(channel.failure)
 
+    def test_transport_eof_waits_for_the_guard_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        channel = self.channel()
+        channel.proc.stdout.read.side_effect = [guard.json_frame(b"s", {"pid": 123}), b""]
+        channel.pump()
+        channel.proc.wait.assert_called_once_with(timeout=3 * GUARD_WAIT)
+
     def test_transport_eof_without_exit_is_unknown(self):
         channel = self.channel()
         channel.proc.stdout.read.side_effect = [guard.json_frame(b"s", {"pid": 123}), b""]

@@ -44,6 +44,19 @@ EVENTS = (
 )
 
 
+class WaitsTest(Case):
+    def test_waits_take_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.assertEqual(
+            (channel.close_wait(), channel.request_wait(), channel.end_wait()),
+            (
+                3 * channel.CLOSE_WAIT,
+                3 * channel.REQUEST_WAIT,
+                3 * (channel.CLOSE_WAIT + channel.REQUEST_WAIT) + channel.DRAIN,
+            ),
+        )
+
+
 class Base(Case):
     def setUp(self):
         self.channel = Channel.create()
