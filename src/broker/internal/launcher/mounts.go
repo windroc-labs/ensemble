@@ -190,9 +190,12 @@ func randomHex() string {
 	return hex.EncodeToString(b)
 }
 
+// cleanupTimeout bounds a cleanup run on a context of its own.
+const cleanupTimeout = 30 * time.Second
+
 // removeVolume runs on a context of its own; a failed removal adds the command to e.
 func (h Host) removeVolume(ctx context.Context, d Daemon, v string, e *protocol.Error) {
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
 	if _, err := d.Runner.Run(rctx, []string{"volume", "rm", v}, nil); err != nil {
 		e.Message += " Remove it with docker volume rm " + v + " before retrying."

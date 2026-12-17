@@ -531,7 +531,7 @@ func (h Host) agentRead(d Daemon, c string) func(ctx context.Context, argv []str
 
 // rollback deletes c on a fresh context so a signal or cancelled caller still cleans up.
 func (h Host) rollback(ctx context.Context, d Daemon, c string, e *protocol.Error) {
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
 	removed, err := h.remove(rctx, d, c)
 	switch {
