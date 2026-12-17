@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import datetime
 from enum import StrEnum
@@ -474,6 +474,7 @@ class DockerHost(Host):
     attachable = True
     _environments = True
     _remote_tui = True  # as DockerWorker.remote
+    run: Callable[..., subprocess.CompletedProcess[str]]
     _named_headless = True
 
     def __init__(

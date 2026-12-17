@@ -74,8 +74,7 @@ var sshOptions = []string{
 }
 
 // Target's Hosts are the remote addresses in the setting's order, none for the local Docker Desktop alone; a worker
-// given any of LocalSecrets runs on the local Docker Desktop whatever Hosts are. SlowFactor (0: 1) multiplies each
-// wait on the target's network.
+// given any of LocalSecrets runs on the local Docker Desktop whatever Hosts are. SlowFactor (0: 1) scales network waits.
 type Target struct {
 	Hosts        []string
 	LocalSecrets []string
@@ -181,7 +180,7 @@ func parseTarget(table map[string]any) (Target, error) {
 	return Target{Hosts: hosts, LocalSecrets: secrets, SlowFactor: slow}, nil
 }
 
-// slowFactor is network_slow_factor, a number from 1 to maxSlowFactor; absent, 0.
+// slowFactor reads network_slow_factor; absent, 0.
 func slowFactor(table map[string]any) (float64, error) {
 	value, ok := table["network_slow_factor"]
 	if !ok {

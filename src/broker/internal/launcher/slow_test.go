@@ -11,44 +11,52 @@ import (
 	"ensemble/broker/internal/protocol"
 )
 
-// deadlines records, per call's first two arguments, how long its context had left.
+// deadlines records each call's context deadline by its first two arguments.
 type deadlines struct {
 	inner docker.Runner
-	left  map[string]time.Duration
+	at    map[string]time.Time
 }
 
 func (r *deadlines) Run(ctx context.Context, args []string, stdin []byte) ([]byte, error) {
 	if at, ok := ctx.Deadline(); ok {
-		r.left[strings.Join(args[:2], " ")] = time.Until(at)
+		r.at[strings.Join(args[:2], " ")] = at
 	}
 	return r.inner.Run(ctx, args, stdin)
 }
 
-func scaledBy3(left, base time.Duration) bool { return left > 2*base && left <= 3*base }
-
-func TestWorkspaceCheckWaitsByTheNetworkSlowFactor(t *testing.T) {
-	r := &deadlines{inner: clean().docker(), left: map[string]time.Duration{}}
-	if _, err := (Host{SlowFactor: 3}).WorkspaceRm(context.Background(), Daemon{Runner: r}, volume); err != nil {
-		t.Fatal(err)
+// scaledBy3 holds when the deadlines at factor 3 lie about 2*base past those at factor 1.
+func scaledBy3(t *testing.T, one, three map[string]time.Time, base time.Duration) {
+	t.Helper()
+	if len(one) == 0 || len(one) != len(three) {
+		t.Fatalf("calls %v %v", one, three)
 	}
-	if left := r.left["run --rm"]; !scaledBy3(left, checkTimeout) {
-		t.Fatalf("check had %v left", left)
+	for call, at := range one {
+		if gap := three[call].Sub(at); gap < base*3/2 || gap > base*5/2 {
+			t.Fatalf("%s: factor 3 waits %v longer", call, gap)
+		}
 	}
 }
 
-func TestCleanupWaitsByTheNetworkSlowFactor(t *testing.T) {
-	r := &deadlines{inner: &fakeDocker{}, left: map[string]time.Duration{}}
-	h, d := Host{SlowFactor: 3}, Daemon{Runner: r}
-	h.removeVolume(context.Background(), d, volume, &protocol.Error{})
-	h.rollback(context.Background(), d, container, &protocol.Error{})
-	if len(r.left) < 2 {
-		t.Fatalf("calls %v", r.left)
-	}
-	for call, left := range r.left {
-		if !scaledBy3(left, cleanupTimeout) {
-			t.Fatalf("%s had %v left", call, left)
+func TestWorkspaceCheckWaitsByTheNetworkSlowFactor(t *testing.T) {
+	check := func(factor float64) map[string]time.Time {
+		r := &deadlines{inner: clean().docker(), at: map[string]time.Time{}}
+		if _, err := (Host{SlowFactor: factor}).WorkspaceRm(context.Background(), Daemon{Runner: r}, volume); err != nil {
+			t.Fatal(err)
 		}
+		return map[string]time.Time{"run --rm": r.at["run --rm"]}
 	}
+	scaledBy3(t, check(1), check(3), checkTimeout)
+}
+
+func TestCleanupWaitsByTheNetworkSlowFactor(t *testing.T) {
+	clean := func(factor float64) map[string]time.Time {
+		r := &deadlines{inner: &fakeDocker{}, at: map[string]time.Time{}}
+		h, d := Host{SlowFactor: factor}, Daemon{Runner: r}
+		h.removeVolume(context.Background(), d, volume, &protocol.Error{})
+		h.rollback(context.Background(), d, container, &protocol.Error{})
+		return r.at
+	}
+	scaledBy3(t, clean(1), clean(3), cleanupTimeout)
 }
 
 func TestRunArgumentsCarryTheNetworkSlowFactor(t *testing.T) {

@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from typing import Any
 
 from ensemble.session.engine.types import (
     ConfigError,
@@ -82,6 +83,8 @@ def key_bytes(key: KeyPress) -> bytes:
 
 class ManagedProcess(InteractiveProcess):
     remote = False  # its guard runs across a network
+    proc: Any  # a guard transport: a Popen or a test's fake
+    code: Any  # None, then its exit frame's int
 
     def __init__(self, name, generation, proc, *, terminal, start_reader=True):
         self.name, self.generation, self.proc = name, generation, proc

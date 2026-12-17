@@ -147,7 +147,7 @@ def launch(data: bytes) -> dict:
     return value
 
 
-def await_launch(deadline: float) -> tuple[dict, bytes]:
+def await_launch(deadline: float) -> tuple[dict[str, object], bytes]:
     """The launch handoff, stdin's first frame, and the bytes read after it."""
     decoder = Decoder()
     while (left := deadline - time.monotonic()) > 0:

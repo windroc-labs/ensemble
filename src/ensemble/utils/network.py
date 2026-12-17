@@ -5,14 +5,14 @@ call so a change applies at once.
 
 import contextlib
 import os
-import tomllib
+from typing import cast
 
 from ensemble.utils.config_file import LOCAL, ConfigFileError, load
 
 TABLE = "docker"
 KEY = "network_slow_factor"
 SLOW_FACTOR_MAX = 10
-_good = [1.0]  # the last factor read without error
+_good = [1.0]  # the last good factor
 
 
 def slow_factor(local: str = LOCAL) -> float:
@@ -22,12 +22,12 @@ def slow_factor(local: str = LOCAL) -> float:
         found = load(path)
     except FileNotFoundError:
         return 1.0
-    except tomllib.TOMLDecodeError as error:
+    except ValueError as error:
         raise ConfigFileError(f"{local}: {error}") from None
     table = found.get(TABLE, {})
     if not isinstance(table, dict):
         raise ConfigFileError(f"{local}: [{TABLE}]: want a table")
-    value = table.get(KEY, 1)
+    value = cast("dict[str, object]", table).get(KEY, 1)
     if (
         isinstance(value, bool)
         or not isinstance(value, int | float)

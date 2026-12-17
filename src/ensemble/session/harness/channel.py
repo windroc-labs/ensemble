@@ -16,6 +16,7 @@ import stat
 import time
 import uuid
 from collections.abc import Mapping
+from typing import Any
 
 from ensemble.session.engine.types import (
     Activity,
@@ -34,7 +35,8 @@ from ensemble.session.engine.types import (
 )
 from ensemble.session.harness.types import SERVED, Logged, Op
 from ensemble.session.hosts.base import HARNESS_ROOT
-from ensemble.utils import STALE_AGE, append_line, network_wait, read_regular, save
+from ensemble.utils import STALE_AGE, append_line, read_regular, save
+from ensemble.utils.network import network_wait
 
 HEX = re.compile(r"[0-9a-f]{32}")
 REQUEST_WAIT = 15
@@ -289,13 +291,12 @@ class Channel:
             time.sleep(SLICE)
         return True
 
-    def ask(self, op: Op, data: Mapping, timeout: float | None = None) -> dict:
+    def ask(self, op: Op, data: Mapping[str, Any], timeout: float | None = None) -> dict[str, Any]:
         """Its answer's data; SessionError refused or with no harness, Unanswered unanswered."""
         if op not in SERVED:
             raise ValueError(f"ask {op!r}: want one of {', '.join(SERVED)}")
-        answer = self._exchange(
-            {"op": op, "data": dict(data)}, request_wait() if timeout is None else timeout
-        )
+        timeout = request_wait() if timeout is None else timeout
+        answer = self._exchange({"op": op, "data": dict(data)}, timeout)
         if answer is None:
             raise SessionError(f"session harness {self.directory} is gone")
         found = answer.get("data")

@@ -138,26 +138,25 @@ func targetDaemon(ctx context.Context, d Daemon) TargetDaemon {
 }
 
 type Host struct {
-	Home      string
-	IsDir     func(string) bool
-	Safe      func(string) error
-	Daemons   []Daemon // the default first; never empty
-	LocalOnly []string
-	Creds     Credentials
-	Codex     CodexCredentials
-	Opencode  ProviderKeys
-	Env       EnvSecrets
-	Schedule  Schedule // nil: every token provider is always due
-	GitHub    Tokens
-	Linear    LinearTokens
-	Versions  CodexVersions
-	Releases  Releases // nil: a build that must rebuild fails
-	Progress  io.Writer
-	Lock      func() (unlock func(), err error) // orders build's lease and inspect against prune
-	Audit     *audit.Recorder
-	Now       func() time.Time
-	Spawn     func() error
-	// SlowFactor is the target's network slow factor (docker.Target.SlowFactor).
+	Home       string
+	IsDir      func(string) bool
+	Safe       func(string) error
+	Daemons    []Daemon // the default first; never empty
+	LocalOnly  []string
+	Creds      Credentials
+	Codex      CodexCredentials
+	Opencode   ProviderKeys
+	Env        EnvSecrets
+	Schedule   Schedule // nil: every token provider is always due
+	GitHub     Tokens
+	Linear     LinearTokens
+	Versions   CodexVersions
+	Releases   Releases // nil: a build that must rebuild fails
+	Progress   io.Writer
+	Lock       func() (unlock func(), err error) // orders build's lease and inspect against prune
+	Audit      *audit.Recorder
+	Now        func() time.Time
+	Spawn      func() error
 	SlowFactor float64
 }
 
