@@ -32,7 +32,7 @@ from ensemble.session.engine.types import (
 )
 from ensemble.session.engine.worker import Worker, WorkerState
 from ensemble.session.harness import process
-from ensemble.session.harness.channel import REQUEST_WAIT, Channel
+from ensemble.session.harness.channel import CLOSE_WAIT, REQUEST_WAIT, Channel
 from ensemble.session.harness.process import Harness, Turns
 from ensemble.session.harness.types import Op
 from ensemble.session.harness.view import OwnedSession
@@ -1081,6 +1081,11 @@ class WaitingSendTest(Base):
         self.assertFalse(answer["ok"])
         self.assertIn("request deadline", answer["error"])
         self.assertEqual(owned.inputs, [])
+
+    def test_its_default_close_wait_takes_the_network_slow_factor(self):
+        self.assertEqual(Harness(self.channel)._close_wait, CLOSE_WAIT)
+        self.network_slow_factor(3)
+        self.assertEqual(Harness(self.channel)._close_wait, 3 * CLOSE_WAIT)
 
     def test_the_fixed_send_wait_takes_the_network_slow_factor(self):
         self.network_slow_factor(3)

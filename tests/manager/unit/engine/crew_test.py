@@ -11,11 +11,12 @@ from pathlib import Path
 from unittest import mock
 
 from ensemble.manager.engine.crew import (
+    BROKER_START,
     GRACE,
     HEADER,
     RECOVERY_MARGIN,
     SEND_WAIT,
-    START_TIMEOUT,
+    START_MARGIN,
     TIMEOUT,
     Crew,
     _run_start,
@@ -86,7 +87,7 @@ class Run(RosterCase):
 
     def test_the_final_record_on_stdout_becomes_the_live_entry(self):
         def run(_argv, **options):
-            self.assertEqual(options["timeout"], START_TIMEOUT)
+            self.assertEqual(options["timeout"], BROKER_START + START_MARGIN)
             record = replace(self.record, sid=options["env"]["ENSEMBLE_SID"])
             os.write(options["stdout"].fileno(), f"progress\n{record.to_line()}\n".encode())
             return mock.Mock(returncode=0, stderr="warning\n")
@@ -125,12 +126,24 @@ class NetworkWaits(RosterCase):
             Crew(self.roster)._call(ARGV, "")
         self.assertEqual(run.call_args.kwargs["timeout"], 3 * TIMEOUT)
 
-    def test_the_recovery_age_outlasts_a_scaled_grace(self):
-        self.assertEqual(recovery_age(), START_TIMEOUT + GRACE + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN)
+    def test_a_start_outwaits_the_session_start_waits_by_the_network_slow_factor(self):
         self.network_slow_factor(3)
-        self.assertEqual(
-            recovery_age(), START_TIMEOUT + 3 * GRACE + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN
-        )
+
+        def run(_argv, **options):
+            self.assertEqual(options["timeout"], BROKER_START + 3 * START_MARGIN)
+            raise TimeoutExpired(ARGV, options["timeout"])
+
+        with (
+            mock.patch("ensemble.manager.engine.crew._run_start", side_effect=run),
+            self.assertRaisesRegex(RuntimeError, f"within {BROKER_START + 3 * START_MARGIN} s"),
+        ):
+            Crew(self.roster).run(Spec("w1", ARGV))
+
+    def test_the_recovery_age_outlasts_scaled_start_and_grace(self):
+        fixed = 4 * LOCK_TIMEOUT + RECOVERY_MARGIN + BROKER_START
+        self.assertEqual(recovery_age(), fixed + START_MARGIN + GRACE)
+        self.network_slow_factor(3)
+        self.assertEqual(recovery_age(), fixed + 3 * (START_MARGIN + GRACE))
 
 
 class RunStart(RosterCase):

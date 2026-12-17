@@ -51,3 +51,16 @@ class SlowFactorTest(Case):
             f.write("[docker]\nnetwork_slow_factor = 3\n")
         self.assertEqual(network_wait(10), 30)
         self.assertEqual(network_wait(2.5), 7.5)
+
+    def test_a_file_broken_mid_run_keeps_the_last_good_factor(self):
+        os.makedirs(self.ensemble, exist_ok=True)
+        path = os.path.join(self.ensemble, "config.local.toml")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("[docker]\nnetwork_slow_factor = 3\n")
+        self.assertEqual(network_wait(10), 30)
+        for broken in ("[docker]\nnetwork_slow_factor = 0.5\n", "[docker\n", "docker = 1\n"):
+            with self.subTest(broken), open(path, "w", encoding="utf-8") as f:
+                f.write(broken)
+            self.assertEqual(network_wait(10), 30)
+        os.remove(path)
+        self.assertEqual(network_wait(10), 10)

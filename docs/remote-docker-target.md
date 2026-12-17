@@ -13,7 +13,8 @@ flowchart LR
 
 Do the steps in this order. The rules for the `[docker]` table in `~/.ensemble/config.local.toml` (address form, `local_secrets`, SSH
 options, the check before each start) are in [Upgrading › Broker protocol 43](upgrading.md#broker-protocol-43-remote-docker-target),
-and `hosts`, a list of addresses tried in order, in [Upgrading › Broker protocol 44](upgrading.md#broker-protocol-44-ordered-remote-docker-targets);
+`hosts`, a list of addresses tried in order, in [Upgrading › Broker protocol 44](upgrading.md#broker-protocol-44-ordered-remote-docker-targets),
+and `network_slow_factor` in [Upgrading › Broker protocol 45](upgrading.md#broker-protocol-45-network-slow-factor);
 `ensemble-broker target` shows how the broker reads it. A session stays on the daemon its first start chose:
 switching the target to another machine leaves earlier sessions there, to resume or reclaim after switching back.
 A new worker starts on the first address that answers; while none can be reached, it starts on the Mac's Docker

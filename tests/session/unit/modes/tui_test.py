@@ -3129,6 +3129,17 @@ class RecordRuleTest(Base):
         self.assertEqual(self.saved(), state)
         self.display.calls.close.assert_not_called()
 
+    def test_a_remote_hosts_liveness_wait_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.liveness.return_value = Liveness.LIVE
+        for remote, want in ((False, GUARD_WAIT), (True, 3 * GUARD_WAIT)):
+            with self.subTest(remote=remote):
+                self.host._remote_tui = remote
+                began = self.clock.now
+                tui.settled_liveness(self.host, NAME, "g1")
+                self.assertGreaterEqual(self.clock.now - began, want)
+                self.assertLess(self.clock.now - began, want + 2 * tui.RECHECK)
+
     def test_owned_stale_absent_closes_the_display(self):
         self.owned()
         self.start()

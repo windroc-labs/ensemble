@@ -20,9 +20,9 @@ from ensemble.manager.engine.crew import (
     GRACE,
     HERE,
     RECOVERY_MARGIN,
-    START_TIMEOUT,
     Crew,
     recovery_age,
+    start_timeout,
 )
 from ensemble.manager.engine.roster import LOCK_TIMEOUT, Roster
 from ensemble.manager.engine.types import Held, RosterError, Spec, Stale, State, StatusError
@@ -425,7 +425,7 @@ class CrewTest(Case):
 
     def test_attach_preserves_commit_during_legitimate_delayed_launch_and_resume(self):
         origin = datetime(2026, 10, 13, 12, microsecond=999999, tzinfo=UTC)
-        duration = START_TIMEOUT + GRACE + 4 * LOCK_TIMEOUT
+        duration = start_timeout() + GRACE + 4 * LOCK_TIMEOUT
         for state in (State.STARTING, State.RESUMING):
             name = f"delayed-{state}"
             original = None if state == State.STARTING else self.gone(name)

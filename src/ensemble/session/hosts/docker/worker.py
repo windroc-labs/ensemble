@@ -22,7 +22,7 @@ from ensemble.session.hosts.base import guard_wait, sent
 from ensemble.session.hosts.docker.hooks import HookWorker
 from ensemble.session.hosts.docker.maintenance import RETRY, Maintenance, run
 from ensemble.session.hosts.managed import QUEUE_MAX, ManagedProcess
-from ensemble.utils import save
+from ensemble.utils import network_wait, save
 
 GUARD = "/opt/ensemble/src/ensemble/session/harness/guard.py"
 BEAT = 1.0  # s between heartbeats; the guard ends its worker after guard.HEARTBEAT s without one
@@ -104,7 +104,7 @@ class DockerWorker(ManagedProcess):
         self.hook_queue: deque[tuple[WorkerHook, int, str | None]] = deque()  # hook, size, sent
         self.hook_bytes = 0
         self.delivering = self.deliver_started = False
-        self.hook_pause, self.hook_window = HOOK_PAUSE, HOOK_TRIES_FOR
+        self.hook_pause, self.hook_window = HOOK_PAUSE, network_wait(HOOK_TRIES_FOR)
         self.removed = self.ending = False
         self.attempts = 0
         self.removal_error: SessionError | None = None
@@ -242,14 +242,15 @@ class DockerWorker(ManagedProcess):
                     not self._hooks_pending()
                     or (self.failure is not None and not self.deliver_started)
                 ),
-                HOOK_TRIES_FOR,
+                self.hook_window,
             )
         if self.failure is None and self.code is None:
             with contextlib.suppress(SessionError):
                 self.send_frame(b"c", b"{}")
             with self.condition:
                 self.condition.wait_for(
-                    lambda: self.code is not None or self.failure is not None, guard_wait()
+                    lambda: self.code is not None or self.failure is not None,
+                    guard_wait(remote=self.remote),
                 )
         with contextlib.suppress(SessionError):
             self.end_releases()

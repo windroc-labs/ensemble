@@ -73,9 +73,9 @@ ACTIVITY_MAX = 256
 _PHASE: ContextVar[Callable[[str | None, float], None] | None] = ContextVar("phase", default=None)
 
 
-def guard_wait() -> float:
-    """A Docker guard answers across its target's network."""
-    return network_wait(GUARD_WAIT)
+def guard_wait(*, remote: bool) -> float:
+    """A remote guard answers across a network."""
+    return network_wait(GUARD_WAIT) if remote else GUARD_WAIT
 
 
 @contextlib.contextmanager

@@ -572,8 +572,8 @@ def _generation(store: TuiStore, record: Mapping, *, wait: bool) -> Liveness:
 
 
 def settled_liveness(host: Host, name: str, generation: str, *, wait: bool = True) -> Liveness:
-    """Its worker_liveness (SessionError: UNKNOWN); wait: LIVE re-checked for up to guard_wait() s."""
-    deadline = time.monotonic() + guard_wait()
+    """Its worker_liveness (SessionError: UNKNOWN); wait: LIVE re-checked for up to guard_wait s."""
+    deadline = time.monotonic() + guard_wait(remote=host._remote_tui)
     while True:
         try:
             found = host.worker_liveness(name, generation)

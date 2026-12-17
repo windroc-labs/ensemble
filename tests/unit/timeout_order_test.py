@@ -20,7 +20,8 @@ def go_seconds(path: str, name: str) -> int:
 
 class TimeoutOrder(Case):
     def test_a_crew_start_outlasts_the_docker_brokers_command(self):
-        self.assertGreater(crew.START_TIMEOUT, broker.TIMEOUT)
+        self.assertGreaterEqual(crew.BROKER_START, broker.TIMEOUT)
+        self.assertGreater(crew.start_timeout(), broker.TIMEOUT)
 
     def test_host_gh_outlasts_the_brokers_gh_login(self):
         self.assertGreater(host_gh.BROKER_TIMEOUT, go_seconds("host_gh.go", "ghLoginTimeout"))

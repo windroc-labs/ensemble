@@ -15,6 +15,7 @@ from ensemble.session.engine.types import (
     WorkerHook,
 )
 from ensemble.session.harness import guard
+from ensemble.session.hosts.base import GUARD_WAIT
 from ensemble.session.hosts.docker import worker
 from ensemble.session.hosts.docker.maintenance import Maintenance
 from ensemble.session.hosts.docker.mounts import state_dir
@@ -315,6 +316,15 @@ class HookTest(Base):
         self.assertEqual([event for _, _, event in hooks.calls], ["a" * 32])
         self.assertEqual(self.rejected(), ["hook", "hook"])
         self.assertFalse(channel._hooks_pending())
+
+    def test_its_guard_and_hook_waits_take_the_network_slow_factor(self):
+        self.assertEqual(self.make().hook_window, worker.HOOK_TRIES_FOR)
+        self.network_slow_factor(3)
+        channel = self.make()
+        self.assertEqual(channel.hook_window, 3 * worker.HOOK_TRIES_FOR)
+        channel.proc.stdout.read.side_effect = [b""]
+        channel.pump()
+        channel.proc.wait.assert_called_once_with(timeout=3 * GUARD_WAIT)
 
     def test_hooks_queued_before_begin_are_each_rejected_at_end(self):
         hooks = Hooks()

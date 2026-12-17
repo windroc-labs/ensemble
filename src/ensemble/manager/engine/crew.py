@@ -48,8 +48,9 @@ from ensemble.utils import (
 
 TIMEOUT = 30
 SEND_WAIT = 20  # seconds an idle client has to start a turn
-# A start's or resume's: a Docker one may first rebuild its image, which its broker allows 1800 s.
-START_TIMEOUT = 1920
+# A Docker start may first rebuild its image (broker: 1800 s); the session waits START_MARGIN more.
+BROKER_START = 1800
+START_MARGIN = 120
 GRACE = 60  # from SIGTERM to SIGKILL: a Docker start in flight removes its container
 RECOVERY_MARGIN = 5
 EVENT = re.compile(r"[0-9]{2}:[0-9]{2}:[0-9]{2} \S+ \S.*")
@@ -61,13 +62,17 @@ REPLY_WIDTH = 80
 WORKER = "worker"  # the kind of Record ensemble-session start prints
 
 
+def start_timeout() -> float:
+    return BROKER_START + network_wait(START_MARGIN)
+
+
 def grace() -> float:
     return network_wait(GRACE)
 
 
 def recovery_age() -> float:
     """Events, receipt open/read and commit may each wait; margin covers timestamps and cleanup."""
-    return START_TIMEOUT + grace() + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN
+    return start_timeout() + grace() + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN
 
 
 def _owner(session: str, entries: dict[str, Entry]) -> str | None:
@@ -254,6 +259,7 @@ class Crew:
         busy=False,
     ) -> Record:
         env = {**self._env(events=True), SID_ENV: sid}
+        timeout = start_timeout()
         try:
             with self.roster.open_receipt(name) as receipt:
                 result = _run_start(
@@ -262,7 +268,7 @@ class Crew:
                     stdout=receipt,
                     stderr=subprocess.PIPE,
                     text=True,
-                    timeout=START_TIMEOUT,
+                    timeout=timeout,
                     env=env,
                 )
                 if result.returncode:
@@ -291,7 +297,7 @@ class Crew:
             raise RuntimeError(f"{shlex.join(argv)}: {error}") from error
         except subprocess.TimeoutExpired as error:
             raise RuntimeError(
-                f"{shlex.join(argv)}: no response within {START_TIMEOUT} seconds"
+                f"{shlex.join(argv)}: no response within {timeout:g} seconds"
             ) from error
 
     def run(self, spec: Spec, *, resume: str | None = None) -> Record:

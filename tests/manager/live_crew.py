@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from ensemble.manager import Entry, Roster, State
-from ensemble.manager.engine.crew import RECOVERY_AGE
+from ensemble.manager.engine.crew import recovery_age
 from ensemble.utils import ProcessControl, Record
 from tests.delegate import drives
 from tests.manager.case import PY, REPO, SRC, Case
@@ -185,7 +185,7 @@ class LiveCrew(live_tmux.Calls, Case):
         path = os.path.join(self.ensemble, "managers", MANAGER, "roster.json")
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        old = datetime.now(UTC) - timedelta(seconds=RECOVERY_AGE + 1)
+        old = datetime.now(UTC) - timedelta(seconds=recovery_age() + 1)
         data["entries"][name]["started"] = old.isoformat()
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)

@@ -81,6 +81,8 @@ def key_bytes(key: KeyPress) -> bytes:
 
 
 class ManagedProcess(InteractiveProcess):
+    remote = False  # its guard runs across a network
+
     def __init__(self, name, generation, proc, *, terminal, start_reader=True):
         self.name, self.generation, self.proc = name, generation, proc
         self.terminal = terminal
@@ -211,7 +213,7 @@ class ManagedProcess(InteractiveProcess):
         finally:
             self.proc.stdout.close()
             try:
-                self.proc.wait(timeout=guard_wait())
+                self.proc.wait(timeout=guard_wait(remote=self.remote))
             except subprocess.TimeoutExpired:
                 self.fail("guard transport exit unconfirmed")
             with self.condition:
@@ -223,7 +225,9 @@ class ManagedProcess(InteractiveProcess):
 
     def await_start(self) -> None:
         with self.condition:
-            self.condition.wait_for(lambda: self.started or self.failure is not None, guard_wait())
+            self.condition.wait_for(
+                lambda: self.started or self.failure is not None, guard_wait(remote=self.remote)
+            )
             self.checked()
             if not self.started:
                 self.fail("guard exec confirmation timed out")
@@ -280,7 +284,7 @@ class ManagedProcess(InteractiveProcess):
         self.checked()
         wire = memoryview(guard.frame(kind, data))
         with self.sending:
-            deadline = time.monotonic() + guard_wait()
+            deadline = time.monotonic() + guard_wait(remote=self.remote)
             while wire:
                 self.checked()
                 left = deadline - time.monotonic()
@@ -305,7 +309,8 @@ class ManagedProcess(InteractiveProcess):
         """
         with self.condition:
             self.condition.wait_for(
-                lambda: self.code is not None or self.failure is not None, guard_wait()
+                lambda: self.code is not None or self.failure is not None,
+                guard_wait(remote=self.remote),
             )
             if self.code is not None and self.failure is None:
                 raise SessionError(f"worker {self.name}: exited") from error
@@ -351,7 +356,7 @@ class ManagedProcess(InteractiveProcess):
                     lambda: (
                         not self.view_pending or self.failure is not None or self.code is not None
                     ),
-                    guard_wait(),
+                    guard_wait(remote=self.remote),
                 )
                 self.checked()
                 if self.code is not None:
@@ -366,7 +371,7 @@ class ManagedProcess(InteractiveProcess):
                     lambda: (
                         self.view is not None or self.failure is not None or self.code is not None
                     ),
-                    guard_wait(),
+                    guard_wait(remote=self.remote),
                 )
                 self.checked()
                 if self.view is None:
@@ -394,7 +399,8 @@ class ManagedProcess(InteractiveProcess):
                     raise  # else its exit came first: nothing left to end
             with self.condition:
                 self.condition.wait_for(
-                    lambda: self.code is not None or self.failure is not None, guard_wait()
+                    lambda: self.code is not None or self.failure is not None,
+                    guard_wait(remote=self.remote),
                 )
                 self.checked()
                 if self.code is None:
@@ -403,7 +409,7 @@ class ManagedProcess(InteractiveProcess):
         self.end_releases()
         self.proc.stdin.close()
         try:
-            self.proc.wait(timeout=guard_wait())
+            self.proc.wait(timeout=guard_wait(remote=self.remote))
         except subprocess.TimeoutExpired as error:
             raise Unanswered(f"worker {self.name}: guard exit unconfirmed") from error
         self._join(self.reader)
@@ -412,6 +418,6 @@ class ManagedProcess(InteractiveProcess):
 
     def _join(self, thread: threading.Thread | None) -> None:
         if thread is not None:
-            thread.join(timeout=guard_wait())
+            thread.join(timeout=guard_wait(remote=self.remote))
             if thread.is_alive():
                 raise Unanswered(f"worker {self.name}: channel still open")

@@ -196,12 +196,19 @@ class ManagedProcessTest(Case):
         self.assertFalse(channel.releaser.is_alive())
         self.assertIsNone(channel.failure)
 
-    def test_transport_eof_waits_for_the_guard_by_the_network_slow_factor(self):
+    def test_a_remote_guards_waits_take_the_network_slow_factor_a_local_ones_not(self):
         self.network_slow_factor(3)
-        channel = self.channel()
-        channel.proc.stdout.read.side_effect = [guard.json_frame(b"s", {"pid": 123}), b""]
-        channel.pump()
-        channel.proc.wait.assert_called_once_with(timeout=3 * GUARD_WAIT)
+        for remote, want in ((True, 3 * GUARD_WAIT), (False, GUARD_WAIT)):
+            with self.subTest(remote=remote):
+                channel = self.channel(remote=remote)
+                channel.proc.stdout.read.side_effect = [guard.json_frame(b"s", {"pid": 1}), b""]
+                channel.pump()
+                channel.proc.wait.assert_called_once_with(timeout=want)
+                closed = self.channel(remote=remote)
+                closed.accept(b"s", b'{"pid":1}')
+                closed.accept(b"x", b'{"returncode":0}')
+                closed.close()
+                closed.proc.wait.assert_called_once_with(timeout=want)
 
     def test_transport_eof_without_exit_is_unknown(self):
         channel = self.channel()
@@ -535,10 +542,12 @@ class ManagedProcessTest(Case):
         self.assertEqual(channel.state(), Liveness.LIVE)
         channel.proc.stdin.close.assert_not_called()
 
-    def channel(self, *, terminal=False):
-        return managed.ManagedProcess(
+    def channel(self, *, terminal=False, remote=False):
+        found = managed.ManagedProcess(
             "worker", "a" * 32, mock.Mock(), terminal=terminal, start_reader=False
         )
+        found.remote = remote
+        return found
 
     def test_output_then_exit_once(self):
         channel = self.channel()

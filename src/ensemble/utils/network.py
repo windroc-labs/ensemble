@@ -3,6 +3,7 @@ broker reads too. A wait on the Docker target's network is its base times the fa
 call so a change applies at once.
 """
 
+import contextlib
 import os
 import tomllib
 
@@ -11,6 +12,7 @@ from ensemble.utils.config_file import LOCAL, ConfigFileError, load
 TABLE = "docker"
 KEY = "network_slow_factor"
 SLOW_FACTOR_MAX = 10
+_good = [1.0]  # the last factor read without error
 
 
 def slow_factor(local: str = LOCAL) -> float:
@@ -38,4 +40,7 @@ def slow_factor(local: str = LOCAL) -> float:
 
 
 def network_wait(seconds: float) -> float:
-    return seconds * slow_factor()
+    """Never raises: an unreadable or invalid file keeps the last good factor."""
+    with contextlib.suppress(ConfigFileError, OSError, ValueError):
+        _good[0] = slow_factor()
+    return seconds * _good[0]
