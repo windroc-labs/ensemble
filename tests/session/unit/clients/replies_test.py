@@ -66,13 +66,15 @@ class StateTest(SharedBase):
     def test_locked_waits_until_its_deadline(self):
         clock = FakeClock(1000.0)
         with (
+            mock.patch("time.monotonic", clock),
+            mock.patch("time.sleep", clock.sleep),
             file_lock(self.path, wait=False),
             self.assertRaises(TimeoutError),
-            replies.locked(self.path, clock() + 1, clock, clock.sleep),
+            replies.locked(self.path, clock() + 1, clock),
         ):
             pass
         self.assertGreaterEqual(clock.now - 1000.0, 1)
-        with replies.locked(self.path, clock(), clock, clock.sleep):
+        with replies.locked(self.path, clock(), clock):
             pass
 
 

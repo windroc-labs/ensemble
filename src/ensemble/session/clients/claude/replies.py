@@ -12,7 +12,7 @@ from typing import Any
 
 from ensemble.session.clients import replies as shared
 from ensemble.session.clients.claude.common import read, size, texts, tracked
-from ensemble.session.clients.replies import LIFETIME, Clock, Sleep, locked
+from ensemble.session.clients.replies import LIFETIME, Clock, locked
 from ensemble.session.engine.types import HomeStore, HookCall
 from ensemble.utils import json_records, save
 
@@ -136,7 +136,6 @@ def settle(
     *,
     deadline: float,
     clock: Clock,
-    sleep: Sleep,
     home: HomeStore,
     final: str = "",
     close: bool = False,
@@ -144,12 +143,12 @@ def settle(
     """Applies an unlocked scan to the same open turn unless another went further; `close`: the
     rest answered with `final`, the turn closed. The answers and messages still awaited.
     """
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         state = _load(path)
     if not state["turn"]["open"]:
         return 0
     progress = scan(state, home)
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         current = _load(path)
         turn = current["turn"]
         if not turn["open"] or _identity(turn) != _identity(state["turn"]):
@@ -171,9 +170,7 @@ def settle_pending(store: str, workdir: str, sid: str, home: HomeStore) -> None:
     path = state_path(store, workdir, sid)
     shared.pumped(
         path,
-        lambda deadline: settle(
-            path, deadline=deadline, clock=time.monotonic, sleep=time.sleep, home=home
-        ),
+        lambda deadline: settle(path, deadline=deadline, clock=time.monotonic, home=home),
         "claude reply",
     )
 
@@ -192,7 +189,7 @@ def _on_hook(call: HookCall, deadline: float, home: HomeStore) -> None:
         return
     if not (isinstance(store, str) and os.path.isabs(store)):
         return
-    clock, sleep, transcript = time.monotonic, time.sleep, str(call.state["transcript"])
+    clock, transcript = time.monotonic, str(call.state["transcript"])
     path = state_path(store, call.workdir, call.sid)
     os.makedirs(os.path.dirname(path), 0o700, exist_ok=True)
     shared.prune(os.path.dirname(path))
@@ -200,11 +197,9 @@ def _on_hook(call: HookCall, deadline: float, home: HomeStore) -> None:
         final = call.payload.get("last_assistant_message") if call.label == "Stop" else ""
         close = call.label != "PostToolUse"
         final = final if isinstance(final, str) else ""
-        settle(
-            path, deadline=deadline, clock=clock, sleep=sleep, home=home, final=final, close=close
-        )
+        settle(path, deadline=deadline, clock=clock, home=home, final=final, close=close)
         return
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         current = _load(path)
         current.update(name=name, events=events, transcript=transcript)
         turn, now = current["turn"], time.time()

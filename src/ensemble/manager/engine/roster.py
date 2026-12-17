@@ -32,6 +32,7 @@ from ensemble.utils import (
     Record,
     append_line,
     file_lock,
+    flock_within,
     one_line,
     printable,
     read_regular,
@@ -44,7 +45,6 @@ CLOSE_FAILURES = "close-failures.jsonl"
 REASON_MAX = 500
 ROSTER_MAX = 1 << 20
 LOCK_TIMEOUT = 30
-POLL = 0.1
 RECEIPT_FILE = re.compile(r"receipt-[a-z0-9_]+\.stdout")
 
 
@@ -74,16 +74,8 @@ def _label(holder: dict | None) -> str:
 
 
 def _flock(fd: int, mode: int, lock: str) -> None:
-    deadline = time.monotonic() + LOCK_TIMEOUT
-    while True:
-        try:
-            fcntl.flock(fd, mode | fcntl.LOCK_NB)
-        except BlockingIOError:
-            if time.monotonic() >= deadline:
-                raise RosterError(f"{lock}: busy") from None
-            time.sleep(POLL)
-        else:
-            return
+    if not flock_within(fd, mode, LOCK_TIMEOUT):
+        raise RosterError(f"{lock}: busy")
 
 
 def _uuid4(value) -> bool:

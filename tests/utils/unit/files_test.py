@@ -2,7 +2,9 @@
 remove_tree and the events file checks (validate_events, events_file).
 """
 
+import contextlib
 import errno
+import fcntl
 import json
 import os
 import re
@@ -324,6 +326,58 @@ class FileLock(Base):
             self.fail("locked a shared lock exclusively")
         with files.file_lock(self.path, wait=False):
             pass
+
+    def test_a_timed_wait_takes_a_lock_freed_within_it(self):
+        held = contextlib.ExitStack()
+        held.enter_context(files.file_lock(self.path))
+        with (
+            mock.patch("time.sleep", side_effect=lambda _: held.close()) as slept,
+            files.file_lock(self.path, wait=5),
+        ):
+            slept.assert_called_once_with(files.LOCK_POLL)
+
+    def test_a_timed_wait_raises_once_past_it(self):
+        with (
+            files.file_lock(self.path),
+            mock.patch("time.monotonic", side_effect=[0, 0, 1]),
+            mock.patch("time.sleep") as slept,
+            self.assertRaises(BlockingIOError),
+            files.file_lock(self.path, wait=1),
+        ):
+            self.fail("locked a held lock")
+        slept.assert_called_once_with(files.LOCK_POLL)
+
+
+class FlockWithin(Base):
+    def setUp(self):
+        super().setUp()
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, self.fd)
+
+    def test_a_free_lock_is_taken_at_once(self):
+        with mock.patch("time.sleep") as slept:
+            self.assertTrue(files.flock_within(self.fd, fcntl.LOCK_EX, 0))
+        slept.assert_not_called()
+
+    def test_a_held_lock_is_retried_until_the_timeout(self):
+        retried = mock.Mock()
+        with (
+            mock.patch("fcntl.flock", side_effect=BlockingIOError),
+            mock.patch("time.monotonic", side_effect=[0, 0, 0.5, 1]),
+            mock.patch("time.sleep") as slept,
+        ):
+            self.assertFalse(files.flock_within(self.fd, fcntl.LOCK_EX, 1, retrying=retried))
+        self.assertEqual(slept.call_args_list, [mock.call(files.LOCK_POLL)] * 2)
+        self.assertEqual(retried.call_count, 2)
+
+    def test_retrying_may_stop_the_wait(self):
+        other = os.open(self.path, os.O_RDWR)
+        self.addCleanup(os.close, other)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        stop = mock.Mock(side_effect=KeyboardInterrupt)
+        with mock.patch("time.sleep"), self.assertRaises(KeyboardInterrupt):
+            files.flock_within(self.fd, fcntl.LOCK_EX, 5, retrying=stop)
+        stop.assert_called_once_with()
 
 
 class DropStale(Base):

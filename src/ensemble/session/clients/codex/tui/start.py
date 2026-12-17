@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from ensemble.session.clients.codex import common, tui
 from ensemble.session.clients.codex.common import app_server
 from ensemble.session.clients.codex.tui import HOOKS
+from ensemble.utils import flock_within
 
 ANSWER_MAX = 64 << 20
 
@@ -248,19 +249,13 @@ def _start(plan: tui.LaunchPlan, termination, trust):
 
 
 def _acquire_lock(fd, lock, termination):
-    deadline = time.monotonic() + LOCK_WAIT
-    while True:
-        if termination is not None:
-            termination.check()
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            break
-        except BlockingIOError:
-            if time.monotonic() > deadline:
-                raise StartError(
-                    f"codex hooks/list: another Codex worker's start held {lock} for {LOCK_WAIT} s"
-                ) from None
-            time.sleep(POLL)
+    check = None if termination is None else termination.check
+    if check is not None:
+        check()
+    if not flock_within(fd, fcntl.LOCK_EX, LOCK_WAIT, retrying=check):
+        raise StartError(
+            f"codex hooks/list: another Codex worker's start held {lock} for {LOCK_WAIT} s"
+        )
 
 
 def _listed_hooks(result, cwd):

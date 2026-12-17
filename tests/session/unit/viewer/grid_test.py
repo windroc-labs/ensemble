@@ -13,6 +13,7 @@ from ensemble.session.engine.tmux_cli import TmuxCli
 from ensemble.session.viewer import grid as grids
 from ensemble.session.viewer import layout as layouts
 from ensemble.session.viewer import types
+from ensemble.utils import LOCK_POLL
 from tests.session.case import PLUGIN_BIN, Case
 from tests.session.tmux_fixtures import (
     INSIDE,
@@ -855,7 +856,7 @@ class TileCoordinationTest(TileFixture):
 
         slept = clock(self, poll)
         grids.Grid(TmuxCli(fake), known=unknown).tile("@3")
-        self.assertEqual(slept, [grids.TILE_POLL] * 3)
+        self.assertEqual(slept, [LOCK_POLL] * 3)
         self.assertEqual(seen, [[self.SOCKET]] * 3)
         self.assertEqual(
             fake.calls,
@@ -870,14 +871,14 @@ class TileCoordinationTest(TileFixture):
         )
 
     def test_an_explicit_tile_gives_up_after_tile_wait(self):
-        self.assertEqual((grids.TILE_POLL, grids.TILE_WAIT), (0.05, 5))
+        self.assertEqual((LOCK_POLL, grids.TILE_WAIT), (0.05, 5))
         hold(self, self.lock)
         slept = clock(self)
         fake = self.fake(*self.WIDE)
         with self.assertRaisesRegex(tmux_cli.TuiError, "^grid @3: busy$"):
             grids.Grid(TmuxCli(fake), known=unknown).tile("@3")
         self.assertEqual(fake.calls, [self.SOCKET])
-        self.assertEqual(set(slept), {grids.TILE_POLL})
+        self.assertEqual(set(slept), {LOCK_POLL})
         self.assertTrue(5 <= sum(slept) < 5.1)  # float steps: one poll more
 
     def test_a_directory_at_the_lock_path_raises_before_the_pass_and_grid_up_returns_it(self):

@@ -450,7 +450,6 @@ class PumpTest(RepliesBase):
                     deadline=clock() + 1,
                     budget=replies.HOOK_SCAN_MAX,
                     clock=clock,
-                    sleep=clock.sleep,
                     home=self.store,
                 )
                 self.assertIsNotNone(self.state()["steers"][0]["at"])

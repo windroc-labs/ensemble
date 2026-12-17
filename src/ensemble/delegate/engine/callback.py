@@ -22,7 +22,7 @@ from ensemble.delegate.engine.state import RunState
 from ensemble.delegate.engine.types import Begun, ConfigError, Event, Progress
 from ensemble.delegate.event import DelegateEvent
 from ensemble.session import RunLog
-from ensemble.utils import STOP_WAIT, kill_group, one_line
+from ensemble.utils import STOP_WAIT, flock_within, kill_group, one_line
 
 CALLBACK_TIMEOUT = 300  # seconds: longer than the worst-case write-back
 POLL = 0.05  # seconds
@@ -137,7 +137,7 @@ def _holding(lock: str, then: Callable[[int], str | None], *, wait: bool = False
             if wait:
                 fcntl.flock(descriptor, fcntl.LOCK_EX)
             # a killed group's members hold it until they exit
-            elif not _within(lambda: _locked(descriptor)):
+            elif not flock_within(descriptor, fcntl.LOCK_EX, STOP_WAIT):
                 return f"callback lock {lock} held: an earlier callback still runs"
             os.ftruncate(descriptor, 0)
         except OSError as error:
@@ -176,14 +176,6 @@ def sweep(store: RunState) -> None:
         raise ConfigError(f"{lock}: cannot signal callback process group {pid}: {error}") from None
     if not _within(lambda: not store.held(lock)):
         raise ConfigError(f"{lock}: callback lock still held {STOP_WAIT} s after its group ended")
-
-
-def _locked(descriptor: int) -> bool:
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
 
 
 def _gone(group: int) -> bool:

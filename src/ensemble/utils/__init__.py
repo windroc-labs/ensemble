@@ -25,6 +25,7 @@ from ensemble.utils.environment import (
     nested_start,
 )
 from ensemble.utils.files import (
+    LOCK_POLL,
     STALE_AGE,
     ConfinedFileError,
     ConfinedReason,
@@ -32,6 +33,7 @@ from ensemble.utils.files import (
     drop_stale,
     events_file,
     file_lock,
+    flock_within,
     holds,
     idle,
     inode_lock,
@@ -138,6 +140,7 @@ __all__ = [
     "LEASE_ENV",
     "LOCAL",
     "LOCAL_ENV_VARS",
+    "LOCK_POLL",
     "LONG",
     "LayerCommand",
     "NAME",
@@ -173,6 +176,7 @@ __all__ = [
     "events_file",
     "fenced",
     "file_lock",
+    "flock_within",
     "freeze",
     "gh_denied",
     "holds",

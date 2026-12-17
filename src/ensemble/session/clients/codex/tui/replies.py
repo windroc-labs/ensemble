@@ -19,7 +19,7 @@ from ensemble.session.clients.codex.common import (
     session_size,
 )
 from ensemble.session.clients.codex.tui import records
-from ensemble.session.clients.replies import LIFETIME, Clock, Sleep, locked
+from ensemble.session.clients.replies import LIFETIME, Clock, locked
 from ensemble.session.engine import client_state
 from ensemble.session.engine.types import HomePath, HomeStore, HookCall
 from ensemble.utils import json_records, save
@@ -248,21 +248,20 @@ def settle(
     deadline: float,
     budget: int,
     clock: Clock,
-    sleep: Sleep,
     home: HomeStore,
     final: str = "",
     close: bool = False,
     resolve: bool = True,
 ) -> int:
     """Scans unlocked, then merges into the same open turn; the pending steers left."""
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         state = _load(path)
     if not state["turn"]["open"]:
         return 0
     if resolve:
         _resolve(state, home)
     progress = scan(state, home, final=final, budget=budget) if state["rollout"] else None
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         current = _load(path)
         if current["turn"]["open"] and _identity(current["turn"]) == _identity(state["turn"]):
             if not current["rollout"]:
@@ -283,7 +282,6 @@ def settle_pending(store: str, workdir: str, sid: str, home: HomeStore) -> None:
             deadline=deadline,
             budget=HOOK_SCAN_MAX,
             clock=time.monotonic,
-            sleep=time.sleep,
             home=home,
         ),
         "codex reply",
@@ -304,7 +302,7 @@ def _on_hook(call: HookCall, deadline: float, home: HomeStore) -> None:
         return
     if not isinstance(store, str):
         return
-    clock, sleep, payload = time.monotonic, time.sleep, call.payload
+    clock, payload = time.monotonic, call.payload
     path = state_path(store, call.workdir, call.sid)
     shared.directory(os.path.dirname(path))
     shared.prune(os.path.dirname(path))
@@ -315,20 +313,19 @@ def _on_hook(call: HookCall, deadline: float, home: HomeStore) -> None:
             deadline=deadline,
             budget=HOOK_SCAN_MAX,
             clock=clock,
-            sleep=sleep,
             home=home,
             final=final,
             close=True,
             resolve=False,
         )
         return
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         state = _load(path)
     state.update(name=name, events=events, store=store, workdir=call.workdir, sid=call.sid)
     _resolve(state, home)  # walks the client's sessions tree: never under the lock
     turn_id, now = _text(payload.get("turn_id")) or None, time.time()
     prompt = _normalized(_text(payload.get("prompt")))
-    with locked(path, deadline, clock, sleep):
+    with locked(path, deadline, clock):
         current = _load(path)
         current.update(name=name, events=events, store=store, workdir=call.workdir, sid=call.sid)
         if not current["rollout"]:

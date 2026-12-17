@@ -7,11 +7,12 @@ import stat
 import sys
 import tempfile
 import time
-from collections.abc import Container, Iterable, Iterator
+from collections.abc import Callable, Container, Iterable, Iterator
 from enum import StrEnum
 from pathlib import Path
 
 STALE_AGE = 30 * 24 * 60 * 60
+LOCK_POLL = 0.05  # s between a timed lock's tries
 
 
 def read_regular(
@@ -85,9 +86,11 @@ def holds(path: str | Path, text: str) -> bool:
 
 
 @contextlib.contextmanager
-def file_lock(path: str | Path, *, wait: bool = True, shared: bool = False) -> Iterator[None]:
-    """Exclusive (`shared`: shared) stable <path>.lock, non-inheritable; held, `wait=False` raises
-    BlockingIOError.
+def file_lock(
+    path: str | Path, *, wait: bool | float = True, shared: bool = False
+) -> Iterator[None]:
+    """Exclusive (`shared`: shared) stable <path>.lock, non-inheritable; still held after `wait` s
+    (False: at once), BlockingIOError.
     Event writers acquire it before opening the event file and hold it through descriptor close,
     without acquiring a roster lock. Rotators hold it through physical changes and durable ledger
     save; never replace this lock.
@@ -99,10 +102,33 @@ def file_lock(path: str | Path, *, wait: bool = True, shared: bool = False) -> I
         if not stat.S_ISREG(opened.st_mode):
             raise OSError(errno.EINVAL, "not a regular lock file", lock)
         mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
-        fcntl.flock(fd, mode if wait else mode | fcntl.LOCK_NB)
+        if wait is True:
+            fcntl.flock(fd, mode)
+        elif not flock_within(fd, mode, wait):
+            raise BlockingIOError(errno.EWOULDBLOCK, "lock held", lock)
         yield
     finally:
         os.close(fd)
+
+
+def flock_within(
+    fd, mode: int, timeout: float, *, retrying: Callable[[], None] | None = None
+) -> bool:
+    """Whether flock `mode` on `fd` (a descriptor or file) was taken within `timeout` s, tried at
+    once, then every LOCK_POLL s; `retrying()` runs before each retry.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                return False
+        else:
+            return True
+        time.sleep(LOCK_POLL)
+        if retrying is not None:
+            retrying()
 
 
 @contextlib.contextmanager

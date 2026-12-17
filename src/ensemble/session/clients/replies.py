@@ -14,10 +14,8 @@ from ensemble.session.engine.status_log import SessionStatusLog
 from ensemble.utils import STALE_AGE, file_lock, read_beneath, save_reply
 
 STATE_MAX = 1 << 20
-LOCK_POLL = 0.05
 LIFETIME = 6 * 3600  # an open turn's before it is stale
 Clock = Callable[[], float]
-Sleep = Callable[[float], None]
 
 
 def load(path: str, fresh: Callable[[], dict], valid: Callable[[object], bool]) -> dict:
@@ -53,18 +51,13 @@ def prune(folder: str) -> None:
 
 
 @contextlib.contextmanager
-def locked(path: str, deadline: float, clock: Clock, sleep: Sleep):
+def locked(path: str, deadline: float, clock: Clock):
     """The state file's lock, waited for until `deadline`, then TimeoutError."""
-    while True:
-        stack = contextlib.ExitStack()
-        try:
-            stack.enter_context(file_lock(path, wait=False))
-            break
-        except BlockingIOError:
-            stack.close()
-            if clock() >= deadline:
-                raise TimeoutError(f"{path}: locked") from None
-            sleep(LOCK_POLL)
+    stack = contextlib.ExitStack()
+    try:
+        stack.enter_context(file_lock(path, wait=max(0.0, deadline - clock())))
+    except BlockingIOError:
+        raise TimeoutError(f"{path}: locked") from None
     with stack:
         yield
 
