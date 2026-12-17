@@ -14,7 +14,6 @@ from unittest import mock
 
 from ensemble.delegate import ConfigError, DelegateEvent, Outcome, Progress
 from ensemble.delegate.engine.callback import (
-    CALLBACK_STOP_WAIT,
     CALLBACK_TIMEOUT,
     STDERR_TAIL,
     EventCallback,
@@ -22,7 +21,7 @@ from ensemble.delegate.engine.callback import (
 )
 from ensemble.delegate.engine.state import RunState
 from ensemble.delegate.engine.types import Begun, Finished, Layout, Limit, Result
-from ensemble.utils import OutcomeStatus, Stopped
+from ensemble.utils import STOP_WAIT, OutcomeStatus, Stopped
 from tests.delegate.case import Case
 from tests.delegate.unit.engine.orphans import Orphan
 from tests.session.case import SID
@@ -300,7 +299,7 @@ class Delivery(Case):
         clock = FakeClock().patch(self)
         self.assertIsNone(self.callback(Begun(SID)))
         self.assertEqual(Child.calls, [])
-        self.assertGreaterEqual(clock.now, CALLBACK_STOP_WAIT)
+        self.assertGreaterEqual(clock.now, STOP_WAIT)
         self.assertEqual(
             [row["error"] for row in self.errors()],
             [f"callback lock {self.store.callback_lock} held: an earlier callback still runs"],
@@ -431,11 +430,11 @@ class Sweep(Case):
         self.assertEqual(
             str(caught.exception),
             f"{self.store.callback_lock}: callback process group {PID} still exists "
-            f"{CALLBACK_STOP_WAIT} s after SIGKILL",
+            f"{STOP_WAIT} s after SIGKILL",
         )
         self.assertEqual(orphan.calls[:2], [(PID, 0), (PID, signal.SIGKILL)])
         self.assertEqual(set(orphan.calls[2:]), {(PID, 0)})
-        self.assertGreaterEqual(self.clock.now, CALLBACK_STOP_WAIT)
+        self.assertGreaterEqual(self.clock.now, STOP_WAIT)
 
     def test_a_lock_still_held_5_s_after_its_group_ended_is_a_config_error(self):
         for alive, calls in (
@@ -451,7 +450,7 @@ class Sweep(Case):
                 self.assertEqual(
                     str(caught.exception),
                     f"{self.store.callback_lock}: callback lock still held "
-                    f"{CALLBACK_STOP_WAIT} s after its group ended",
+                    f"{STOP_WAIT} s after its group ended",
                 )
                 self.assertEqual(orphan.calls, calls)
                 orphan.free()

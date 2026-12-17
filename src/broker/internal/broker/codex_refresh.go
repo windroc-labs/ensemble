@@ -13,8 +13,6 @@ import (
 	"ensemble/broker/internal/protocol"
 )
 
-const codexRefreshAhead = 600 * time.Second
-
 func (c Codex) renew(ctx context.Context, previous []byte, old codexAuthDocument, expiry time.Time) ([]byte, error) {
 	home, err := os.MkdirTemp(c.tempRoot, "ensemble-codex-refresh-")
 	if err != nil {

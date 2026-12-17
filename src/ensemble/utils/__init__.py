@@ -62,6 +62,7 @@ from ensemble.utils.git import (
     resolve,
 )
 from ensemble.utils.git import git as run_git
+from ensemble.utils.locks import LOCK_POLL, flock_within, poll_until
 from ensemble.utils.markdown import OUTCOME, fenced, outcome_block, unfenced
 from ensemble.utils.paths import (
     DOCKER_STATE,
@@ -138,6 +139,7 @@ __all__ = [
     "LEASE_ENV",
     "LOCAL",
     "LOCAL_ENV_VARS",
+    "LOCK_POLL",
     "LONG",
     "LayerCommand",
     "NAME",
@@ -173,6 +175,7 @@ __all__ = [
     "events_file",
     "fenced",
     "file_lock",
+    "flock_within",
     "freeze",
     "gh_denied",
     "holds",
@@ -196,6 +199,7 @@ __all__ = [
     "overlaps",
     "parse_time",
     "piped_popen",
+    "poll_until",
     "printable",
     "printable_abs",
     "probe",

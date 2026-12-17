@@ -62,7 +62,7 @@ from ensemble.session.engine.types import (
     Unanswered,
     WorkerOutput,
 )
-from ensemble.session.harness.channel import Channel
+from ensemble.session.harness.channel import CLOSE_WAIT, Channel
 from ensemble.session.harness.types import Op
 from ensemble.session.harness.view import OwnedSession
 from ensemble.session.hosts.docker.host import DockerHost
@@ -4126,7 +4126,8 @@ class OwnedHeadlessStartTest(Case):
             self.session_cls.start(self.spec())
         harness = self.popen.return_value
         harness.terminate.assert_called_once_with()
-        harness.wait.assert_any_call(hosted_session.CLOSE_WAIT)
+        # the harness closes its worker, then confirms its exit, each for up to CLOSE_WAIT s
+        self.assertGreater(harness.wait.call_args_list[0].args[0], 2 * CLOSE_WAIT)
         self.assertFalse(os.path.exists(self.spawned[2].directory))
 
     def test_an_interrupted_start_terminates_its_harness_and_its_dir_goes(self):

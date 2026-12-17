@@ -13,7 +13,6 @@ import re
 import signal
 import stat
 import subprocess
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 
@@ -22,11 +21,9 @@ from ensemble.delegate.engine.state import RunState
 from ensemble.delegate.engine.types import Begun, ConfigError, Event, Progress
 from ensemble.delegate.event import DelegateEvent
 from ensemble.session import RunLog
-from ensemble.utils import kill_group, one_line
+from ensemble.utils import STOP_WAIT, flock_within, kill_group, one_line, poll_until
 
 CALLBACK_TIMEOUT = 300  # seconds: longer than the worst-case write-back
-CALLBACK_STOP_WAIT = 5  # seconds: a killed group to end, then its lock to free
-POLL = 0.05  # seconds
 STDERR_TAIL = 2000
 
 
@@ -138,7 +135,7 @@ def _holding(lock: str, then: Callable[[int], str | None], *, wait: bool = False
             if wait:
                 fcntl.flock(descriptor, fcntl.LOCK_EX)
             # a killed group's members hold it until they exit
-            elif not _within(lambda: _locked(descriptor)):
+            elif not flock_within(descriptor, fcntl.LOCK_EX, STOP_WAIT):
                 return f"callback lock {lock} held: an earlier callback still runs"
             os.ftruncate(descriptor, 0)
         except OSError as error:
@@ -150,7 +147,7 @@ def _holding(lock: str, then: Callable[[int], str | None], *, wait: bool = False
 
 def sweep(store: RunState) -> None:
     """Kills the callback group a dead parent left, then awaits its lock; ConfigError while the
-    run lock or its parent's lock is held or past CALLBACK_STOP_WAIT.
+    run lock or its parent's lock is held or past STOP_WAIT.
     """
     if store.running():
         raise ConfigError(f"{store.layout.workdir}: delegate is still alive")
@@ -169,25 +166,14 @@ def sweep(store: RunState) -> None:
         if not _gone(pid):
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(pid, signal.SIGKILL)
-            if not _within(lambda: _gone(pid)):
+            if not poll_until(lambda: _gone(pid), STOP_WAIT):
                 raise ConfigError(
-                    f"{lock}: callback process group {pid} still exists "
-                    f"{CALLBACK_STOP_WAIT} s after SIGKILL"
+                    f"{lock}: callback process group {pid} still exists {STOP_WAIT} s after SIGKILL"
                 )
     except (PermissionError, OverflowError) as error:
         raise ConfigError(f"{lock}: cannot signal callback process group {pid}: {error}") from None
-    if not _within(lambda: not store.held(lock)):
-        raise ConfigError(
-            f"{lock}: callback lock still held {CALLBACK_STOP_WAIT} s after its group ended"
-        )
-
-
-def _locked(descriptor: int) -> bool:
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
+    if not poll_until(lambda: not store.held(lock), STOP_WAIT):
+        raise ConfigError(f"{lock}: callback lock still held {STOP_WAIT} s after its group ended")
 
 
 def _gone(group: int) -> bool:
@@ -196,12 +182,3 @@ def _gone(group: int) -> bool:
     except ProcessLookupError:
         return True
     return False
-
-
-def _within(done: Callable[[], bool]) -> bool:
-    deadline = time.monotonic() + CALLBACK_STOP_WAIT
-    while not done():
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(POLL)
-    return True

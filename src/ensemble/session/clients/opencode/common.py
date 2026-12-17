@@ -111,7 +111,7 @@ EXECUTABLE = (
     "a printable command, or empty for opencode on PATH",
 )
 VERSION = re.compile(r"(\d+)\.\d+\.\d+")
-VERSION_WAIT = 10  # seconds
+COMMAND_WAIT = 10  # seconds
 MAJOR = 1
 PORT = (
     "ollama_port",
@@ -160,7 +160,6 @@ PROVIDERS = (
 
 PROTECTED = (".git", ".opencode", "opencode.json", "opencode.jsonc")  # names no run edits
 CASED = (".git",)  # macOS is case-insensitive
-GIT_WAIT = 10  # seconds
 
 
 def _ancestors(path: str) -> list[str]:
@@ -209,11 +208,11 @@ def worktree(cwd: str) -> str:
     if found is None:
         return "/"
     try:
-        run_git(found, "rev-parse", "--git-dir", "--git-common-dir", run=_git, timeout=GIT_WAIT)
+        run_git(found, "rev-parse", "--git-dir", "--git-common-dir", run=_git, timeout=COMMAND_WAIT)
     except (GitError, OSError, subprocess.SubprocessError):
         return "/"
     try:
-        top = run_git(found, "rev-parse", "--show-toplevel", run=_git, timeout=GIT_WAIT)
+        top = run_git(found, "rev-parse", "--show-toplevel", run=_git, timeout=COMMAND_WAIT)
     except (GitError, OSError, subprocess.SubprocessError):
         return found
     top = top.rstrip("\r\n")
@@ -374,7 +373,7 @@ class OpenCodeCommon:
                 capture_output=True,
                 text=True,
                 errors="replace",
-                timeout=VERSION_WAIT,
+                timeout=COMMAND_WAIT,
                 stdin=subprocess.DEVNULL,
                 env=run,
                 cwd=cwd if os.path.isdir(cwd) else None,  # may not exist yet

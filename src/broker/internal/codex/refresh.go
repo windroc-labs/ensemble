@@ -64,7 +64,7 @@ func startRefresh(ctx context.Context, c command) (refreshProcess, error) {
 	cmd := exec.Command(c.path, c.args...)
 	cmd.Dir, cmd.Env = c.dir, c.env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = waitDelay
 	cmd.Stderr = &refreshStderr{}
 	input, err := cmd.StdinPipe()
 	if err != nil {

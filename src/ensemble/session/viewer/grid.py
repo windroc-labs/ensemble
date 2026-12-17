@@ -34,7 +34,7 @@ from ensemble.session.viewer.types import (
     Retile,
     WorkerPane,
 )
-from ensemble.utils import command_path
+from ensemble.utils import command_path, flock_within
 
 WINDOW = re.compile(r"@[0-9]+")
 
@@ -112,9 +112,6 @@ HOOK_PATH = re.compile(r"[A-Za-z0-9_./@+-]+")
 TILE_WAIT = 5
 
 
-TILE_POLL = 0.05
-
-
 TILE_LIMIT = 50  # re-tiles per TILE_WINDOW s; one more stops auto re-tiling
 
 
@@ -126,8 +123,8 @@ SETTLE_ITERATIONS = 3
 
 @contextlib.contextmanager
 def _grid_lock(socket: str, window: str, *, wait: bool):
-    """Yields whether it holds the window's flock (<socket>-<n>.lock); wait: retries every TILE_POLL
-    s, TuiError after TILE_WAIT s.
+    """Yields whether it holds the window's flock (<socket>-<n>.lock); wait: retries, TuiError after
+    TILE_WAIT s.
     """
     if not os.path.isabs(socket):
         raise TuiError(f"grid {window}: socket path {socket!r}: want an absolute path")
@@ -139,20 +136,12 @@ def _grid_lock(socket: str, window: str, *, wait: bool):
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise TuiError(f"grid lock {path}: not a regular file")
-        end = time.monotonic() + TILE_WAIT
-        while True:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                held = True
-            except BlockingIOError:
-                held = False
-            except OSError as e:
-                raise TuiError(f"grid lock {path}: {e.strerror}") from e
-            if held or not wait:
-                break
-            if time.monotonic() >= end:
-                raise TuiError(f"grid {window}: busy")
-            time.sleep(TILE_POLL)
+        try:
+            held = flock_within(fd, fcntl.LOCK_EX, TILE_WAIT if wait else 0)
+        except OSError as e:
+            raise TuiError(f"grid lock {path}: {e.strerror}") from e
+        if wait and not held:
+            raise TuiError(f"grid {window}: busy")
         yield held
     finally:
         os.close(fd)

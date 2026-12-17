@@ -47,7 +47,7 @@ func (c Codex) Refresh(ctx context.Context, exec func([]string, []byte) error, p
 	return c.deliver(ctx, protocol.RefreshFailed, exec, publish)
 }
 
-// deliver renews the login only when due (codexRefreshAhead) and no concurrent run renewed it since this run began
+// deliver renews the login only when due (launcher.RefreshAhead) and no concurrent run renewed it since this run began
 // (revision.json); publish (nil: none) gets its expiry after the write.
 func (c Codex) deliver(ctx context.Context, failed protocol.Code, exec func([]string, []byte) error, publish func(string) error) (_ string, err error) {
 	s, err := c.begin(ctx, failed)
@@ -161,7 +161,7 @@ func (s *codexSession) read(ctx context.Context) (_ time.Time, err error) {
 		return time.Time{}, c.refreshError(errors.New("Concurrent Codex authentication renewal failed; retry or run " + codexLoginCommand))
 	}
 	repair := (s.revision.State == "active" || s.revision.State == "failed") && c.now().Before(expires) && c.now().Sub(stamp) < time.Minute
-	if !reused && !repair && !expires.After(c.now().Add(codexRefreshAhead)) {
+	if !reused && !repair && !expires.After(c.now().Add(launcher.RefreshAhead)) {
 		if s.revision, err = c.beginRevision(); err != nil {
 			return time.Time{}, c.refreshError(err)
 		}

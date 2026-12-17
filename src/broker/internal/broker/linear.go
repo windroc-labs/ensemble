@@ -27,6 +27,9 @@ const (
 	linearTokenURL      = "https://api.linear.app/oauth/token"
 )
 
+// linearRenewAhead is how long before a Linear token expires the broker renews it.
+const linearRenewAhead = 5 * 24 * time.Hour
+
 var errLinear = errors.New("Linear broker maintenance failed; check enrollment and broker installation, then rerun")
 
 // ErrLinearStale is linear-maintain meeting a broker Linear item an earlier broker build wrote, which retrust repairs.
@@ -375,7 +378,7 @@ func (p *linearProvider) Issue(ctx context.Context, scope map[string]string) (cr
 		erase(data)
 		if expires, err := time.Parse(time.RFC3339, a.Current.ExpiresAt); err == nil {
 			a.Current.ExpiresAt = expires.UTC().Format(time.RFC3339Nano)
-			a.RenewAt = expires.Add(-5 * 24 * time.Hour).Format(time.RFC3339)
+			a.RenewAt = expires.Add(-linearRenewAhead).Format(time.RFC3339)
 		}
 	}
 	now := l.now()
@@ -401,7 +404,7 @@ func (p *linearProvider) Issue(ctx context.Context, scope map[string]string) (cr
 			return credential.Material{}, errLinear
 		}
 		a.Current = current
-		a.RenewAt = now.Add(max(seconds/2, seconds-5*24*time.Hour)).Format(time.RFC3339Nano)
+		a.RenewAt = now.Add(max(seconds/2, seconds-linearRenewAhead)).Format(time.RFC3339Nano)
 		p.renewed = true
 	}
 	if l.save("app/"+a.Identity.TokenService, a) != nil {

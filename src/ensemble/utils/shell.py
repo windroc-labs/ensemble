@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from ensemble.utils.environment import environment_ok
 
@@ -28,7 +29,9 @@ class Stopped(BaseException):
         self.code = code
 
 
-def kill_group(proc: subprocess.Popen, *, ended: bool = False, wait: float = STOP_WAIT) -> None:
+def kill_group(
+    proc: subprocess.Popen[Any], *, ended: bool = False, wait: float = STOP_WAIT
+) -> None:
     # Closed pipes and a reaped process mean the group is gone and its id may be reused.
     if not (ended and proc.returncode is not None):
         try:

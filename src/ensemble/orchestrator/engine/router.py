@@ -10,12 +10,12 @@ import re
 import subprocess
 import sys
 import textwrap
-import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from traceback import format_exception
+from typing import IO
 
 from ensemble import delegate
 from ensemble.orchestrator.engine import (
@@ -66,6 +66,7 @@ from ensemble.orchestrator.trackers.linear.client import has_token, linear_gql
 from ensemble.utils import (
     EVENTS_ENV,
     SID_ENV,
+    flock_within,
     nested_start,
     one_line,
     printable,
@@ -156,7 +157,6 @@ BUSY = "another router is running"
 STARTING = "being started by another router"
 STARTS = "an issue run is starting"
 WAIT = 600  # s an --issue run waits for the router lock: its claim takes seconds, a tick's start minutes
-POLL = 0.2
 USAGE = (
     "usage: ensemble-orchestrator router [--dry-run] [--issue ID] "
     "[--tui [--display D] [--events FILE]]"
@@ -917,28 +917,21 @@ def announce(ident, linear_run, detached):
         print(f"router.py: {ident}: attach: {command}", file=sys.stderr)
 
 
-def _take(f, op, wait: float | None, waiting):
-    """Whether f's flock op was taken, retried every POLL s for up to wait s (None: blocks);
-    waiting() runs once, before the first retry.
+def _take(f: IO[str], op: int, wait: float | None, waiting: Callable[[], None] | None) -> bool:
+    """Whether f's flock op was taken within wait s (None: blocks); waiting() runs once, before the
+    first retry.
     """
     if wait is None:
         fcntl.flock(f, op)
         return True
-    deadline = None
-    while True:
-        try:
-            fcntl.flock(f, op | fcntl.LOCK_NB)
-        except BlockingIOError:
-            now = time.monotonic()
-            deadline = now + wait if deadline is None else deadline
-            if now >= deadline:
-                return False
-        else:
-            return True
+
+    def retrying() -> None:
+        nonlocal waiting
         if waiting is not None:
             waiting()
             waiting = None
-        time.sleep(POLL)
+
+    return flock_within(f, op, wait, retrying=retrying)
 
 
 @contextlib.contextmanager

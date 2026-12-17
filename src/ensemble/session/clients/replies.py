@@ -1,6 +1,4 @@
-"""What the tui clients' mid-turn replies share: a run's locked state file, its reply lines and
-the owning harness's settle of it each pump; each client owns its state's shape, scan and hooks.
-"""
+"""The tui clients' shared mid-turn reply state: its locked file, reply lines and pump settle."""
 
 import contextlib
 import hashlib
@@ -11,13 +9,12 @@ import time
 from collections.abc import Callable
 
 from ensemble.session.engine.status_log import SessionStatusLog
-from ensemble.utils import STALE_AGE, file_lock, read_beneath, save_reply
+from ensemble.utils import STALE_AGE, file_lock, poll_until, read_beneath, save_reply
 
 STATE_MAX = 1 << 20
-LOCK_POLL = 0.05
 LIFETIME = 6 * 3600  # an open turn's before it is stale
+DEADLINE = 5.0  # s from a hook's start
 Clock = Callable[[], float]
-Sleep = Callable[[float], None]
 
 
 def load(path: str, fresh: Callable[[], dict], valid: Callable[[object], bool]) -> dict:
@@ -53,18 +50,19 @@ def prune(folder: str) -> None:
 
 
 @contextlib.contextmanager
-def locked(path: str, deadline: float, clock: Clock, sleep: Sleep):
+def locked(path: str, deadline: float, clock: Clock):
     """The state file's lock, waited for until `deadline`, then TimeoutError."""
-    while True:
-        stack = contextlib.ExitStack()
+    stack = contextlib.ExitStack()
+
+    def taken() -> bool:
         try:
             stack.enter_context(file_lock(path, wait=False))
-            break
         except BlockingIOError:
-            stack.close()
-            if clock() >= deadline:
-                raise TimeoutError(f"{path}: locked") from None
-            sleep(LOCK_POLL)
+            return False
+        return True
+
+    if not poll_until(taken, deadline - clock()):
+        raise TimeoutError(f"{path}: locked")
     with stack:
         yield
 
@@ -77,8 +75,8 @@ def emit(events: str, name: str, key: str, text: str) -> None:
 
 
 def pumped(path: str, settle: Callable[[float], int], label: str) -> None:
-    """settle(its deadline, now) of an existing state file, by the owning harness's pump: a held
-    lock is left to the next pump, an OSError said on stderr.
+    """The harness pump's settle of an existing state file: a held lock waits for the next pump,
+    an OSError goes to stderr.
     """
     if not os.path.isfile(path):
         return

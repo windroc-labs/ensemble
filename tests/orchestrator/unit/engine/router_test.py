@@ -43,7 +43,7 @@ from ensemble.orchestrator.trackers.linear import (
     ops,
 )
 from ensemble.session import ConfigError, SessionError, SessionStatus
-from ensemble.utils import EVENTS_ENV, SHORT, SID_ENV, OutcomeStatus, Record
+from ensemble.utils import EVENTS_ENV, LOCK_POLL, SHORT, SID_ENV, OutcomeStatus, Record
 from tests.orchestrator.router_fixtures import (
     AGENT,
     BOT,
@@ -1784,11 +1784,11 @@ class RouterLocking(TickBase):
         fake = FakeLinear([issue("TASK-1", "Todo", "researcher")])
         with (
             other_router(self.runs),
-            mock.patch("time.monotonic", side_effect=[0, router.WAIT]),
+            mock.patch("time.monotonic", side_effect=[0, 0, 0, router.WAIT]),
             mock.patch("time.sleep") as slept,
         ):
             self.assertEqual(self.tick(fake, "--issue", "TASK-1"), 2)
-        slept.assert_called_once_with(router.POLL)
+        slept.assert_called_once_with(LOCK_POLL)
         self.assertEqual(
             self.err,
             "router.py: another router is running; waiting up to 600 s\n"

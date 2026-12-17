@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"ensemble/broker/internal/audit"
 	"ensemble/broker/internal/docker"
@@ -192,7 +191,7 @@ func randomHex() string {
 
 // removeVolume runs on a context of its own; a failed removal adds the command to e.
 func (h Host) removeVolume(ctx context.Context, d Daemon, v string, e *protocol.Error) {
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
 	if _, err := d.Runner.Run(rctx, []string{"volume", "rm", v}, nil); err != nil {
 		e.Message += " Remove it with docker volume rm " + v + " before retrying."
