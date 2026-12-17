@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/BurntSushi/toml"
 )
@@ -23,6 +24,8 @@ const (
 	// SSHDir holds only ssh, a root-owned link to this broker.
 	SSHDir          = "/usr/local/libexec/ensemble/ssh"
 	SSHPath         = "/usr/bin/ssh"
+	sshControlDir   = ".ensemble/ssh"
+	maxControlDir   = 103 - len("/") - 40 - len(".") - 16
 	TargetPattern   = `ssh://([A-Za-z0-9._-]{1,64}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:[0-9]{1,5})?`
 	maxSetting      = 1 << 20
 	minEngine       = 26
@@ -36,7 +39,8 @@ var (
 	portSuffix  = regexp.MustCompile(`:([0-9]+)$`)
 	engineMajor = regexp.MustCompile(`^([0-9]+)\.`)
 	// shown is a version safe to repeat in a message.
-	shown = regexp.MustCompile(`^[0-9A-Za-z.+~_-]{1,32}$`)
+	shown          = regexp.MustCompile(`^[0-9A-Za-z.+~_-]{1,32}$`)
+	safeControlDir = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
 	// Lowercase, so the keychain's case handling cannot merge two names.
 	envNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 )
@@ -63,8 +67,8 @@ var sshOptions = []string{
 	"-o", "PreferredAuthentications=publickey",
 	"-o", "GSSAPIAuthentication=no",
 	"-o", "HostbasedAuthentication=no",
-	"-o", "ControlMaster=no",
-	"-o", "ControlPath=none",
+	"-o", "ServerAliveInterval=15",
+	"-o", "ServerAliveCountMax=3",
 }
 
 // Target's Hosts are the remote addresses in the setting's order, none for the local Docker Desktop alone; a worker
@@ -232,8 +236,26 @@ func localSecrets(table map[string]any) ([]string, error) {
 	return secrets, nil
 }
 
-func SSHArgs(args []string) []string {
-	return append(append([]string(nil), sshOptions...), args...)
+// SSHArgs share one connection per target via a socket under home.
+func SSHArgs(home string, args []string) []string {
+	mux := []string{"-o", "ControlMaster=no", "-o", "ControlPath=none"}
+	dir := filepath.Join(home, sshControlDir)
+	if filepath.IsAbs(home) && len(dir) <= maxControlDir && safeControlDir.MatchString(dir) && ownWritableDir(dir) {
+		mux = []string{"-o", "ControlMaster=auto", "-o", "ControlPath=" + dir + "/%C", "-o", "ControlPersist=10m"}
+	}
+	return slices.Concat(sshOptions, mux, args)
+}
+
+func ownWritableDir(dir string) bool {
+	if os.MkdirAll(dir, 0o700) != nil {
+		return false
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o300 != 0o300 {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(stat.Uid) == os.Getuid()
 }
 
 func remoteReason(stderr string) string {

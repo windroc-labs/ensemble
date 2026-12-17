@@ -154,7 +154,7 @@ func main() {
 // execSSH replaces this process with the system ssh, given the options every connection to a Docker target needs
 // before the docker CLI's own arguments; it returns only when that fails.
 func execSSH(args []string, exec func(path string, argv, env []string) error) error {
-	return exec(docker.SSHPath, append([]string{"ssh"}, docker.SSHArgs(args)...), os.Environ())
+	return exec(docker.SSHPath, append([]string{"ssh"}, docker.SSHArgs(os.Getenv("HOME"), args)...), os.Environ())
 }
 
 func accountHome() (string, error) {
