@@ -55,6 +55,7 @@ from ensemble.delegate.engine.types import (
 from ensemble.delegate.event.reply import outcome_only
 from ensemble.delegate.event.types import Outcome
 from ensemble.session import (
+    HARNESS_DRAIN,
     SIGNALS,
     HookCallback,
     Host,
@@ -139,7 +140,7 @@ def _unknown(error: Unanswered) -> Unanswered:
 TUI_START_TIMEOUT = 30  # s for a tui run's agent session to go live, off Docker
 DOCKER_START_TIMEOUT = 120  # s, container start included
 TUI_POLL = 0.1  # seconds
-DRAIN_WAIT = 35  # s a gone worker waits before its drive ends the attempt; past the harness's drain
+DRAIN_WAIT = HARNESS_DRAIN + 5  # s a gone worker waits before its drive ends the attempt
 GONE_EVERY = 1.0  # s between worker checks
 COLOR_WAIT = 15  # seconds
 WIND_DOWN_WAIT = 30.0  # seconds

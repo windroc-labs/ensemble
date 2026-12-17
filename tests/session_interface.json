@@ -34,6 +34,7 @@
  "ensemble.session.EventCall.turn": "attribute",
  "ensemble.session.Exited": "class(builtins.object)(returncode:POSITIONAL_OR_KEYWORD)",
  "ensemble.session.Exited.returncode": "attribute",
+ "ensemble.session.HARNESS_DRAIN": "value 30",
  "ensemble.session.HookCallback": "class(builtins.object)(module:POSITIONAL_OR_KEYWORD, state:POSITIONAL_OR_KEYWORD=_HAS_DEFAULT_FACTORY_CLASS, roots:POSITIONAL_OR_KEYWORD=tuple())",
  "ensemble.session.HookCallback.fields": "def(self:POSITIONAL_OR_KEYWORD)",
  "ensemble.session.HookCallback.module": "attribute",

@@ -41,6 +41,7 @@ from ensemble.session.engine.types import (
     Usage,
     Window,
 )
+from ensemble.session.harness.channel import DRAIN as HARNESS_DRAIN
 from ensemble.session.harness.types import EventCall
 from ensemble.session.hosts.base import SIGNALS, Host
 from ensemble.session.viewer.viewer import Viewer
@@ -48,6 +49,7 @@ from ensemble.session.viewer.viewer import Viewer
 __all__ = [
     "ACCOUNT_REJECTED",
     "CONFIG_RESOURCES",
+    "HARNESS_DRAIN",
     "SESSION_NAME",
     "SESSION_NAME_RULE",
     "SIGNALS",
