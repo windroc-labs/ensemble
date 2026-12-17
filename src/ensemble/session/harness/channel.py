@@ -18,6 +18,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
+from ensemble import utils
 from ensemble.session.engine.types import (
     Activity,
     Blocked,
@@ -36,7 +37,6 @@ from ensemble.session.engine.types import (
 from ensemble.session.harness.types import SERVED, Logged, Op
 from ensemble.session.hosts.base import HARNESS_ROOT
 from ensemble.utils import STALE_AGE, append_line, read_regular, save
-from ensemble.utils.network import network_wait
 
 HEX = re.compile(r"[0-9a-f]{32}")
 REQUEST_WAIT = 15
@@ -132,11 +132,11 @@ def _remove(path: str) -> None:
 
 
 def close_wait() -> float:
-    return network_wait(CLOSE_WAIT)
+    return utils.network_wait(CLOSE_WAIT)
 
 
 def request_wait() -> float:
-    return network_wait(REQUEST_WAIT)
+    return utils.network_wait(REQUEST_WAIT)
 
 
 def end_wait() -> float:
