@@ -428,6 +428,7 @@ func withHost(command, container string, k keys, progress io.Writer, f func(laun
 		d.Progress = progress
 		h := launcher.NewHost(home, daemons(d), broker.Credentials{Keychain: k}, tokens(k, rec), rec)
 		h.LocalOnly = d.Target().LocalSecrets
+		h.SlowFactor = d.Target().SlowFactor
 		h.Codex = broker.NewCodex(home, k, nil)
 		h.Opencode = broker.OpencodeKeys{Keychain: k}
 		h.Env = broker.EnvKeys{Keychain: k}

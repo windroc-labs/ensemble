@@ -239,7 +239,8 @@ func (c *CLI) probe(ctx context.Context) error {
 	if c.probed {
 		return c.probeErr
 	}
-	bounded, cancel := context.WithTimeout(ctx, probeTimeout)
+	limit := c.target.Scaled(probeTimeout)
+	bounded, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out, stderr, err := c.exec(bounded, probeArgs, nil)
 	if ctx.Err() != nil {
@@ -247,7 +248,7 @@ func (c *CLI) probe(ctx context.Context) error {
 	}
 	c.probed = true
 	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
-		c.probeErr = &Unreachable{Endpoint: c.Endpoint(), Reason: "connection failed (no answer within " + probeTimeout.String() + ")"}
+		c.probeErr = &Unreachable{Endpoint: c.Endpoint(), Reason: "connection failed (no answer within " + limit.String() + ")"}
 		return c.probeErr
 	}
 	if err != nil {

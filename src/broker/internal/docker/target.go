@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -32,6 +33,7 @@ const (
 	EnvItemPrefix   = "ensemble-broker-env/"
 	maxLocalSecrets = 16
 	maxHosts        = 8
+	maxSlowFactor   = 10
 )
 
 var (
@@ -72,13 +74,24 @@ var sshOptions = []string{
 }
 
 // Target's Hosts are the remote addresses in the setting's order, none for the local Docker Desktop alone; a worker
-// given any of LocalSecrets runs on the local Docker Desktop whatever Hosts are.
+// given any of LocalSecrets runs on the local Docker Desktop whatever Hosts are. SlowFactor (0: 1) multiplies each
+// wait on the target's network.
 type Target struct {
 	Hosts        []string
 	LocalSecrets []string
+	SlowFactor   float64
 }
 
 func (t Target) Remote() bool { return len(t.Hosts) > 0 }
+
+func (t Target) Scaled(d time.Duration) time.Duration { return Scaled(d, t.SlowFactor) }
+
+func Scaled(d time.Duration, factor float64) time.Duration {
+	if factor <= 1 {
+		return d
+	}
+	return time.Duration(float64(d) * factor)
+}
 
 // readSetting reads one byte past maxSetting at most.
 func readSetting(path string) ([]byte, error) {
@@ -105,7 +118,7 @@ func validHost(host string) bool {
 	return err == nil && port >= 1 && port <= 65535
 }
 
-// LoadTarget reads SettingFile's SettingTable, admitting only the keys host, hosts and local_secrets; no file or no table is
+// LoadTarget reads SettingFile's SettingTable, admitting only the keys host, hosts, local_secrets and network_slow_factor; no file or no table is
 // the local target. Keys are compared exactly: TOML keys are case-sensitive.
 func LoadTarget(home string) (Target, error) {
 	path := filepath.Join(home, SettingFile)
@@ -149,7 +162,7 @@ func settingTable(path string) (map[string]any, error) {
 
 func parseTarget(table map[string]any) (Target, error) {
 	for _, key := range slices.Sorted(maps.Keys(table)) {
-		if key != "host" && key != "hosts" && key != "local_secrets" {
+		if key != "host" && key != "hosts" && key != "local_secrets" && key != "network_slow_factor" {
 			return Target{}, fmt.Errorf("unknown key %q", key)
 		}
 	}
@@ -161,7 +174,32 @@ func parseTarget(table map[string]any) (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
-	return Target{Hosts: hosts, LocalSecrets: secrets}, nil
+	slow, err := slowFactor(table)
+	if err != nil {
+		return Target{}, err
+	}
+	return Target{Hosts: hosts, LocalSecrets: secrets, SlowFactor: slow}, nil
+}
+
+// slowFactor is network_slow_factor, a number from 1 to maxSlowFactor; absent, 0.
+func slowFactor(table map[string]any) (float64, error) {
+	value, ok := table["network_slow_factor"]
+	if !ok {
+		return 0, nil
+	}
+	var factor float64
+	switch v := value.(type) {
+	case int64:
+		factor = float64(v)
+	case float64:
+		factor = v
+	default:
+		return 0, errors.New("network_slow_factor is not a number")
+	}
+	if !(factor >= 1 && factor <= maxSlowFactor) {
+		return 0, fmt.Errorf("network_slow_factor %v is not from 1 to %d", factor, maxSlowFactor)
+	}
+	return factor, nil
 }
 
 // targetHosts is host as a list of one, else hosts in order.

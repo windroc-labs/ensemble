@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writeTarget names the setting file itself, so the tests pin where users write it.
@@ -85,6 +86,32 @@ func TestLoadTarget(t *testing.T) {
 	}
 	if _, err := LoadTarget(unreadable); !errors.As(err, new(*Unreachable)) || !strings.Contains(err.Error(), "invalid target setting (") {
 		t.Fatalf("unreadable file: %v", err)
+	}
+}
+
+func TestNetworkSlowFactor(t *testing.T) {
+	target := `host = "ssh://pc"` + "\nlocal_secrets = []\n"
+	for body, want := range map[string]float64{"": 0, "network_slow_factor = 1": 1, "network_slow_factor = 3": 3,
+		"network_slow_factor = 2.5": 2.5, "network_slow_factor = 10": 10} {
+		home := t.TempDir()
+		writeTarget(t, home, dockerTable(target+body))
+		if got, err := LoadTarget(home); err != nil || got.SlowFactor != want {
+			t.Errorf("%q: %+v %v", body, got, err)
+		}
+	}
+	for _, value := range []string{"0", "0.5", "-1", "11", "10.5", `"2"`, "true", "nan", "inf", "[2]"} {
+		home := t.TempDir()
+		writeTarget(t, home, dockerTable(target+"network_slow_factor = "+value))
+		_, err := LoadTarget(home)
+		var u *Unreachable
+		if !errors.As(err, &u) || !strings.HasPrefix(u.Reason, "invalid target setting (network_slow_factor") {
+			t.Errorf("%s: %v", value, err)
+		}
+	}
+	for factor, want := range map[float64]time.Duration{0: 15 * time.Second, 1: 15 * time.Second, 2.5: 37500 * time.Millisecond} {
+		if got := (Target{SlowFactor: factor}).Scaled(15 * time.Second); got != want {
+			t.Errorf("%v: %v", factor, got)
+		}
 	}
 }
 

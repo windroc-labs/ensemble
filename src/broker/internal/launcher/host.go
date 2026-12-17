@@ -157,6 +157,8 @@ type Host struct {
 	Audit     *audit.Recorder
 	Now       func() time.Time
 	Spawn     func() error
+	// SlowFactor is the target's network slow factor (docker.Target.SlowFactor).
+	SlowFactor float64
 }
 
 func ValidDaemon(id string) bool { return daemonPattern.MatchString(id) }

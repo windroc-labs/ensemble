@@ -149,6 +149,20 @@ func TestASilentTargetIsUnreachableAtTheProbeDeadline(t *testing.T) {
 	}
 }
 
+func TestTheProbeDeadlineTakesTheNetworkSlowFactor(t *testing.T) {
+	t.Chdir(t.TempDir())
+	saved := probeTimeout
+	probeTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { probeTimeout = saved })
+	c := remoteDocker(t, `echo "$5" >> calls; sleep 3600`)
+	c.target.SlowFactor = 3
+	_, err := c.Run(context.Background(), []string{"ps"}, nil)
+	var u *Unreachable
+	if !errors.As(err, &u) || u.Reason != "connection failed (no answer within 300ms)" {
+		t.Fatalf("%v", err)
+	}
+}
+
 func TestACancelledProbeIsNotCached(t *testing.T) {
 	t.Chdir(t.TempDir())
 	// The first probe hangs until its caller gives up; the next one answers.

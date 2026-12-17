@@ -22,7 +22,7 @@ from ensemble.session.hosts.docker.types import Maintained, Started
 from ensemble.utils import save
 
 BROKER = "/usr/local/libexec/ensemble/ensemble-broker"
-PROTOCOL = "44"
+PROTOCOL = "45"
 MAX_DAEMONS = 9
 SCHEMA = "src/broker/protocol/docker-broker/protocol.schema.json"
 INSTALL = (
