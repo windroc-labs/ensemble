@@ -53,8 +53,6 @@ ANSWER_WAIT = 20
 
 RETRY = 1
 
-POLL = 0.1
-
 
 class Stopped(BaseException):
     def __init__(self, signum):
