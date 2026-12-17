@@ -64,6 +64,7 @@ from ensemble.utils.git import (
 from ensemble.utils.git import git as run_git
 from ensemble.utils.locks import LOCK_POLL, flock_within, poll_until
 from ensemble.utils.markdown import OUTCOME, fenced, outcome_block, unfenced
+from ensemble.utils.network import network_wait, slow_factor
 from ensemble.utils.paths import (
     DOCKER_STATE,
     STATE,
@@ -190,6 +191,7 @@ __all__ = [
     "load_config_text",
     "module_roots",
     "nested_start",
+    "network_wait",
     "number",
     "one_line",
     "open_beneath",
@@ -220,6 +222,7 @@ __all__ = [
     "save_reply",
     "sh",
     "sid_error",
+    "slow_factor",
     "source_path",
     "summary",
     "sync_directory",

@@ -35,6 +35,7 @@ def read_config(*, local: str = utils.LOCAL, path: str | None = None) -> dict:
         ),
     )
     check_environments(found)
+    utils.slow_factor(local)
     return found
 
 

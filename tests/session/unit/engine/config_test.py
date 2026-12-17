@@ -36,6 +36,14 @@ class Configuration(Case):
             read_config(local=str(local))
         self.assertIn("hosts", read_config(local=os.devnull))
 
+    def test_a_bad_network_slow_factor_fails_the_read(self):
+        local = Path(self.home, "config.local.toml")
+        local.write_text("[docker]\nnetwork_slow_factor = 11\n")
+        with self.assertRaisesRegex(ValueError, r"\[docker\] network_slow_factor"):
+            read_config(local=str(local))
+        local.write_text("[docker]\nnetwork_slow_factor = 2\n")
+        self.assertIn("hosts", read_config(local=str(local)))
+
     def test_utils_local_keys_are_rejected_as_an_unconfigured_lower_layer(self):
         local = Path(self.home, "config.local.toml")
         local.write_text("[utils]\nunknown = 1\n")
