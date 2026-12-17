@@ -39,6 +39,7 @@ from ensemble.utils import (
     Record,
     Status,
     StatusState,
+    network_wait,
     one_line,
     outcome_block,
     printable,
@@ -51,8 +52,6 @@ SEND_WAIT = 20  # seconds an idle client has to start a turn
 START_TIMEOUT = 1920
 GRACE = 60  # from SIGTERM to SIGKILL: a Docker start in flight removes its container
 RECOVERY_MARGIN = 5
-# Events, receipt open/read and commit may each wait; margin covers timestamps and cleanup.
-RECOVERY_AGE = START_TIMEOUT + GRACE + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN
 EVENT = re.compile(r"[0-9]{2}:[0-9]{2}:[0-9]{2} \S+ \S.*")
 HERE = ("ensemble-session", "ls", "--here", "--records")
 DESCENDANTS = (*HERE, "--descendants")
@@ -60,6 +59,15 @@ HEADER = "name\tkind\tsid\tstate\tview\tnote\tcwd\tattach"
 REPORT_HEADER = "name\tkind\tstate\tnote\treply\tpr\tchecks\tmergeable\treview"
 REPLY_WIDTH = 80
 WORKER = "worker"  # the kind of Record ensemble-session start prints
+
+
+def grace() -> float:
+    return network_wait(GRACE)
+
+
+def recovery_age() -> float:
+    """Events, receipt open/read and commit may each wait; margin covers timestamps and cleanup."""
+    return START_TIMEOUT + grace() + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN
 
 
 def _owner(session: str, entries: dict[str, Entry]) -> str | None:
@@ -116,7 +124,7 @@ def _run_start(argv: tuple[str, ...], *, timeout: float, **options) -> subproces
         except subprocess.TimeoutExpired:
             proc.terminate()
             try:
-                proc.communicate(timeout=GRACE)
+                proc.communicate(timeout=grace())
             except subprocess.TimeoutExpired:
                 proc.kill()
             raise
@@ -197,20 +205,21 @@ class Crew:
         return env
 
     def _call(self, argv: tuple[str, ...], text: str) -> subprocess.CompletedProcess:
+        timeout = network_wait(TIMEOUT)
         try:
             return subprocess.run(
                 argv,
                 input=text,
                 capture_output=True,
                 text=True,
-                timeout=TIMEOUT,
+                timeout=timeout,
                 env=self._env(events=False),
             )
         except OSError as error:
             raise RuntimeError(f"{shlex.join(argv)}: {error}") from error
         except subprocess.TimeoutExpired as error:
             raise RuntimeError(
-                f"{shlex.join(argv)}: no response within {TIMEOUT} seconds"
+                f"{shlex.join(argv)}: no response within {timeout:g} seconds"
             ) from error
 
     def _execute(self, argv: tuple[str, ...], text: str = "") -> str:
@@ -552,7 +561,7 @@ class Crew:
         instant = datetime.datetime.now(datetime.UTC)
         for name, entry in self.roster.entries().items():
             age = (instant - datetime.datetime.fromisoformat(entry.started)).total_seconds()
-            if age <= RECOVERY_AGE:
+            if age <= recovery_age():
                 continue
             if entry.state == State.STARTING:
                 self.roster.mark_if(name, entry, State.LOST)
@@ -562,7 +571,7 @@ class Crew:
                     self.roster.mark_if(name, entry, State.GONE)
         for record in here or ():
             try:
-                cutoff = (instant - datetime.timedelta(seconds=RECOVERY_AGE)).isoformat()
+                cutoff = (instant - datetime.timedelta(seconds=recovery_age())).isoformat()
                 adopted = self.roster.adopt(record, resuming_before=cutoff)
                 if adopted is None:
                     print(f"crew: adopt {record.name}: no matching launch sid", file=sys.stderr)

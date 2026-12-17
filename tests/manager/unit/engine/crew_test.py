@@ -13,12 +13,16 @@ from unittest import mock
 from ensemble.manager.engine.crew import (
     GRACE,
     HEADER,
+    RECOVERY_MARGIN,
     SEND_WAIT,
     START_TIMEOUT,
+    TIMEOUT,
     Crew,
     _run_start,
     hand_off,
+    recovery_age,
 )
+from ensemble.manager.engine.roster import LOCK_TIMEOUT
 from ensemble.manager.engine.types import RosterError, Spec, State
 from ensemble.utils import EVENTS_ENV, Record, save_reply
 from tests.manager.case import status
@@ -111,6 +115,24 @@ class Run(RosterCase):
                 self.assertIs(self.roster.entries()[name].state, State.LOST)
 
 
+class NetworkWaits(RosterCase):
+    def test_a_session_command_waits_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        with (
+            mock.patch("subprocess.run", side_effect=TimeoutExpired(ARGV, 3 * TIMEOUT)) as run,
+            self.assertRaisesRegex(RuntimeError, f"no response within {3 * TIMEOUT} seconds"),
+        ):
+            Crew(self.roster)._call(ARGV, "")
+        self.assertEqual(run.call_args.kwargs["timeout"], 3 * TIMEOUT)
+
+    def test_the_recovery_age_outlasts_a_scaled_grace(self):
+        self.assertEqual(recovery_age(), START_TIMEOUT + GRACE + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN)
+        self.network_slow_factor(3)
+        self.assertEqual(
+            recovery_age(), START_TIMEOUT + 3 * GRACE + 4 * LOCK_TIMEOUT + RECOVERY_MARGIN
+        )
+
+
 class RunStart(RosterCase):
     """_run_start: subprocess.run whose deadline sends SIGTERM, then SIGKILL GRACE s later."""
 
@@ -129,6 +151,13 @@ class RunStart(RosterCase):
         self.assertEqual(popen.call_args, mock.call(ARGV, stderr=-1))
         proc.communicate.assert_called_once_with(timeout=7)
         proc.terminate.assert_not_called()
+
+    def test_the_grace_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        _, proc, _ = self.run_start(TimeoutExpired(ARGV, 7), (None, ""))
+        self.assertEqual(
+            proc.communicate.call_args_list, [mock.call(timeout=7), mock.call(timeout=3 * GRACE)]
+        )
 
     def test_past_the_deadline_it_terminates_and_kills_only_after_the_grace(self):
         for answers, killed in (

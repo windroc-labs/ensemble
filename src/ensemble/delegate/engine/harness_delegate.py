@@ -88,6 +88,7 @@ from ensemble.utils import (
     StatusState,
     last_lines,
     load_class,
+    network_wait,
     remove_tree,
     source_path,
     thaw,
@@ -1235,7 +1236,7 @@ class HarnessDelegate(Delegate):
         """
         if state.plan.spec.mode != Mode.TUI:
             return
-        limit = DOCKER_START_TIMEOUT if self.driver.docker else TUI_START_TIMEOUT
+        limit = network_wait(DOCKER_START_TIMEOUT) if self.driver.docker else TUI_START_TIMEOUT
         began = time.monotonic()
         deadline = began + limit
         agent = unanswered = None
@@ -1255,7 +1256,7 @@ class HarnessDelegate(Delegate):
                     why = f": its harness ended{self._ended()}"
                     break
                 if time.monotonic() >= deadline:
-                    why = f" in {limit} s"
+                    why = f" in {limit:g} s"
                     break
                 time.sleep(TUI_POLL)
         except SessionError as error:
