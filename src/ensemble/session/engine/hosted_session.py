@@ -108,7 +108,7 @@ def _request(spec: Spec, idle_timeout: float | None) -> tuple[str, Mode]:
 
 POLL = 0.5
 START_WAIT = 60
-# its harness's SIGTERM close: its worker's end, then its confirmed exit, each up to CLOSE_WAIT s
+# a harness's close on SIGTERM: its worker's end, then its exit confirmed
 TERM_WAIT = 2 * CLOSE_WAIT + 5
 HARNESS = "ensemble.session.harness.process"
 LOG = logging.getLogger("session")

@@ -22,9 +22,6 @@ var ErrRefreshVersion = errors.New("Codex refresh requires pinned " + MinVersion
 var errRefreshExchange = errors.New("pinned Codex refresh exchange failed")
 
 // stopRefresh waits: for a clean exit after stdin closes, then between SIGTERM and SIGKILL.
-// waitDelay bounds exec's wait for a child's output once it exits or is killed.
-const waitDelay = 2 * time.Second
-
 var (
 	refreshExitGrace = 2 * time.Second
 	refreshTermGrace = 250 * time.Millisecond

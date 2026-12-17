@@ -246,7 +246,7 @@ def _start(plan: tui.LaunchPlan, termination, trust):
     os.execve(command[0], command, env)
 
 
-def _acquire_lock(fd, lock, termination):
+def _acquire_lock(fd: int, lock: str, termination: app_server.Termination | None) -> None:
     check = None if termination is None else termination.check
     if check is not None:
         check()

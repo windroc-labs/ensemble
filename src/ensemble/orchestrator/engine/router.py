@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from traceback import format_exception
+from typing import IO
 
 from ensemble import delegate
 from ensemble.orchestrator.engine import (
@@ -916,7 +917,7 @@ def announce(ident, linear_run, detached):
         print(f"router.py: {ident}: attach: {command}", file=sys.stderr)
 
 
-def _take(f, op, wait: float | None, waiting):
+def _take(f: IO[str], op: int, wait: float | None, waiting: Callable[[], None] | None) -> bool:
     """Whether f's flock op was taken within wait s (None: blocks); waiting() runs once, before the
     first retry.
     """
@@ -924,7 +925,7 @@ def _take(f, op, wait: float | None, waiting):
         fcntl.flock(f, op)
         return True
 
-    def retrying():
+    def retrying() -> None:
         nonlocal waiting
         if waiting is not None:
             waiting()

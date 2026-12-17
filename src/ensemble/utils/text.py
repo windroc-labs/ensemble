@@ -12,7 +12,7 @@ def sid_error(sid) -> str | None:
     return f'sid must be a non-empty printable string without "/", got {sid!r:.80}'
 
 
-def one_line(value):
+def one_line(value: object) -> str:
     # Other exception attributes may contain credentials.
     text = f"{type(value).__name__}: {value}" if isinstance(value, BaseException) else str(value)
     return " ".join(text.split())

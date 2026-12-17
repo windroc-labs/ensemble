@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"ensemble/broker/internal/audit"
 	"ensemble/broker/internal/docker"
@@ -189,9 +188,6 @@ func randomHex() string {
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
-
-// cleanupTimeout bounds a cleanup run on a context of its own.
-const cleanupTimeout = 30 * time.Second
 
 // removeVolume runs on a context of its own; a failed removal adds the command to e.
 func (h Host) removeVolume(ctx context.Context, d Daemon, v string, e *protocol.Error) {

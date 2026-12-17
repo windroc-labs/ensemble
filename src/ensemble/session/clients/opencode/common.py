@@ -111,7 +111,7 @@ EXECUTABLE = (
     "a printable command, or empty for opencode on PATH",
 )
 VERSION = re.compile(r"(\d+)\.\d+\.\d+")
-COMMAND_WAIT = 10  # s for a short local command: opencode --version, git rev-parse
+COMMAND_WAIT = 10  # seconds
 MAJOR = 1
 PORT = (
     "ollama_port",

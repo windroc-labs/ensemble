@@ -71,6 +71,9 @@ func New() Runtime {
 	}
 }
 
+// waitDelay is exec's wait for a child's output after it ends.
+const waitDelay = 2 * time.Second
+
 func execute(ctx context.Context, c command) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, c.path, c.args...)
 	cmd.WaitDelay = waitDelay

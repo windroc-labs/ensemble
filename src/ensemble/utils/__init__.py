@@ -25,7 +25,6 @@ from ensemble.utils.environment import (
     nested_start,
 )
 from ensemble.utils.files import (
-    LOCK_POLL,
     STALE_AGE,
     ConfinedFileError,
     ConfinedReason,
@@ -33,7 +32,6 @@ from ensemble.utils.files import (
     drop_stale,
     events_file,
     file_lock,
-    flock_within,
     holds,
     idle,
     inode_lock,
@@ -64,6 +62,7 @@ from ensemble.utils.git import (
     resolve,
 )
 from ensemble.utils.git import git as run_git
+from ensemble.utils.locks import LOCK_POLL, flock_within, poll_until
 from ensemble.utils.markdown import OUTCOME, fenced, outcome_block, unfenced
 from ensemble.utils.paths import (
     DOCKER_STATE,
@@ -200,6 +199,7 @@ __all__ = [
     "overlaps",
     "parse_time",
     "piped_popen",
+    "poll_until",
     "printable",
     "printable_abs",
     "probe",
