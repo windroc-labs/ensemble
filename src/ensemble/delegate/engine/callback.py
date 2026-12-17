@@ -22,10 +22,9 @@ from ensemble.delegate.engine.state import RunState
 from ensemble.delegate.engine.types import Begun, ConfigError, Event, Progress
 from ensemble.delegate.event import DelegateEvent
 from ensemble.session import RunLog
-from ensemble.utils import kill_group, one_line
+from ensemble.utils import STOP_WAIT, kill_group, one_line
 
 CALLBACK_TIMEOUT = 300  # seconds: longer than the worst-case write-back
-CALLBACK_STOP_WAIT = 5  # seconds: a killed group to end, then its lock to free
 POLL = 0.05  # seconds
 STDERR_TAIL = 2000
 
@@ -150,7 +149,7 @@ def _holding(lock: str, then: Callable[[int], str | None], *, wait: bool = False
 
 def sweep(store: RunState) -> None:
     """Kills the callback group a dead parent left, then awaits its lock; ConfigError while the
-    run lock or its parent's lock is held or past CALLBACK_STOP_WAIT.
+    run lock or its parent's lock is held or past STOP_WAIT.
     """
     if store.running():
         raise ConfigError(f"{store.layout.workdir}: delegate is still alive")
@@ -171,15 +170,12 @@ def sweep(store: RunState) -> None:
                 os.killpg(pid, signal.SIGKILL)
             if not _within(lambda: _gone(pid)):
                 raise ConfigError(
-                    f"{lock}: callback process group {pid} still exists "
-                    f"{CALLBACK_STOP_WAIT} s after SIGKILL"
+                    f"{lock}: callback process group {pid} still exists {STOP_WAIT} s after SIGKILL"
                 )
     except (PermissionError, OverflowError) as error:
         raise ConfigError(f"{lock}: cannot signal callback process group {pid}: {error}") from None
     if not _within(lambda: not store.held(lock)):
-        raise ConfigError(
-            f"{lock}: callback lock still held {CALLBACK_STOP_WAIT} s after its group ended"
-        )
+        raise ConfigError(f"{lock}: callback lock still held {STOP_WAIT} s after its group ended")
 
 
 def _locked(descriptor: int) -> bool:
@@ -199,7 +195,7 @@ def _gone(group: int) -> bool:
 
 
 def _within(done: Callable[[], bool]) -> bool:
-    deadline = time.monotonic() + CALLBACK_STOP_WAIT
+    deadline = time.monotonic() + STOP_WAIT
     while not done():
         if time.monotonic() >= deadline:
             return False

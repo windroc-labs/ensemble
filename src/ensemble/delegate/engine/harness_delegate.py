@@ -79,6 +79,7 @@ from ensemble.utils import (
     EVENTS_ENV,
     LEASE_ENV,
     SID_ENV,
+    STOP_WAIT,
     Display,
     OutcomeStatus,
     ProcessControl,
@@ -144,13 +145,12 @@ DRAIN_WAIT = HARNESS_DRAIN + 5  # s a gone worker waits before its drive ends th
 GONE_EVERY = 1.0  # s between worker checks
 COLOR_WAIT = 15  # seconds
 WIND_DOWN_WAIT = 30.0  # seconds
-DRIVE_STOP_WAIT = 5.0  # seconds after SIGTERM, then SIGKILL
 ENDING = "previous worker generation (live or unknown)"
 
 
 class HarnessDelegate(Delegate):
     _controls: type[ProcessControl] = ProcessControl  # the drive's
-    _stop_wait = DRIVE_STOP_WAIT
+    _stop_wait = STOP_WAIT  # s after SIGTERM, then after SIGKILL
 
     def __init__(self, role: str, spec: Spec, **placement) -> None:
         self._accept(role, spec, **placement)
