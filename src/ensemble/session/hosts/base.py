@@ -39,6 +39,7 @@ from ensemble.session.engine.types import (
     TuiSettings,
     WorkerMessage,
 )
+from ensemble.session.harness.guard import DISPLAY_DRAIN_WAIT
 from ensemble.session.hosts.types import CommandView, WorkerState
 from ensemble.utils import (
     CLASS_PATH,
@@ -60,7 +61,7 @@ TUI_DIR = f"{STATE}/tui"
 HARNESS_ROOT = f"{STATE}/harness"
 GUARD_LEASE_FD = "ENSEMBLE_GUARD_LEASE_FD"
 GUARD_HOOK_SOCKET = "ENSEMBLE_GUARD_HOOK_SOCKET"
-GUARD_WAIT = 10  # s for a guard's reply or exit after a close (it gives up after 9 s)
+GUARD_WAIT = DISPLAY_DRAIN_WAIT + 1  # s for a guard's reply or exit after a close
 TUI_STATE = "session.json"
 PROMPTED = "prompted"  # "<generation> <begun> <submitted>" sends
 ACTIVITY = "activity"  # "<generation> <word>": its harness's last mark
