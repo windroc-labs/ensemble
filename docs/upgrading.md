@@ -1,5 +1,33 @@
 # Upgrading
 
+## Broker protocol 45: network slow factor
+
+Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different
+protocols refuse each other, and a protocol 44 broker fails every Docker command on the new key.
+
+When the network to the Docker target is slow, for example Tailscale through a relay where each ssh connection takes
+seconds, raise `network_slow_factor` in the `[docker]` table of `~/.ensemble/config.local.toml`, beside `host` or
+`hosts` and `local_secrets`. Set it back to 1, or delete the line, once the network recovers:
+
+```toml
+[docker]
+host = "ssh://user@pc.tail1234.ts.net"
+local_secrets = ["ensemble-broker-env/mini-op-password", "ensemble-broker-env/mini-op-ssh-key"]
+network_slow_factor = 3
+```
+
+- It is a number from 1 to 10; absent, 1. Any other value fails every Docker command `docker_unreachable` ("invalid
+  target setting (network_slow_factor …)") and every session or delegate configuration read.
+- Each wait on the target's network is its usual limit times the factor: the broker's target check (15 s), its
+  container and volume cleanup (30 s) and workspace check (120 s); the session's docker calls (10 s), start wait
+  (60 s), guard replies, harness close and request waits, state reads and hook replies; the delegate's Docker start
+  limit (120 s); crew's `ensemble-session` calls (30 s) and its stop grace (60 s); a new worker's wait for its launch
+  (60 s).
+- GitHub, Linear and other HTTP calls, local waits and whole-command limits (the broker's 1800 s, crew's 1920 s start)
+  stay as they are.
+- A changed value applies to the next broker command and the next wait; a running worker keeps the launch wait it
+  started with.
+
 ## Broker protocol 44: ordered remote Docker targets
 
 Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different

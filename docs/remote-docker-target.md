@@ -18,7 +18,8 @@ and `hosts`, a list of addresses tried in order, in [Upgrading › Broker protoc
 switching the target to another machine leaves earlier sessions there, to resume or reclaim after switching back.
 A new worker starts on the first address that answers; while none can be reached, it starts on the Mac's Docker
 Desktop instead.
-A target that gives no answer within 15 s, such as a host whose network drops the connection, counts as unreachable.
+A target that gives no answer within 15 s (times `network_slow_factor`, [Slow network](#slow-network)), such as a host
+whose network drops the connection, counts as unreachable.
 The session's harness decides once, when it creates the container, and logs `ensemble-session: docker: <target>
 unreachable (<reason>); starting on the local Docker Desktop …` (one line per address it skipped); image, workspace, container and `daemon.json` all
 follow that decision, even if the target answers again during the start. The check before it (`ensemble-session
@@ -150,6 +151,13 @@ local_secrets = ["ensemble-broker-env/mini-op-password", "ensemble-broker-env/mi
 
 The broker asks both at once and a new worker takes the first that answers; both reach one daemon, so sessions
 resume through either. A start with a lock uses only the first address.
+
+## Slow network
+
+When starts fail on time limits while the target is reachable but slow, such as Tailscale through a relay, add
+`network_slow_factor = 3` (1 to 10) to the `[docker]` table: every wait on the target's network grows by that factor.
+Set it back to 1 once the network recovers. What it scales:
+[Upgrading › Broker protocol 45](upgrading.md#broker-protocol-45-network-slow-factor).
 
 ## Egress proxy on the target
 
