@@ -66,7 +66,7 @@ from ensemble.session.engine.types import (
     Unanswered,
     Usage,
 )
-from ensemble.session.harness.channel import SLICE, Channel, Tie
+from ensemble.session.harness.channel import CLOSE_WAIT, SLICE, Channel, Tie
 from ensemble.session.harness.channel import bound as channel_bound
 from ensemble.session.harness.channel import running as channel_running
 from ensemble.session.harness.dispatch import load_handlers
@@ -108,7 +108,8 @@ def _request(spec: Spec, idle_timeout: float | None) -> tuple[str, Mode]:
 
 POLL = 0.5
 START_WAIT = 60
-CLOSE_WAIT = 10  # an owned headless worker's end
+# its harness's SIGTERM close: its worker's end, then its confirmed exit, each up to CLOSE_WAIT s
+TERM_WAIT = 2 * CLOSE_WAIT + 5
 HARNESS = "ensemble.session.harness.process"
 LOG = logging.getLogger("session")
 PROBE_DIR = f"{STATE}/probe"
@@ -771,7 +772,7 @@ class HostedSession(Session):
         if _terminal_less(mode) and harness.poll() is None:
             harness.terminate()
             with contextlib.suppress(subprocess.TimeoutExpired):
-                harness.wait(CLOSE_WAIT)
+                harness.wait(TERM_WAIT)
         if harness.poll() is None:
             harness.kill()
         harness.wait()
