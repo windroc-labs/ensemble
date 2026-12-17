@@ -19,7 +19,7 @@ from ensemble.session.clients.codex.common import (
     session_size,
 )
 from ensemble.session.clients.codex.tui import records
-from ensemble.session.clients.replies import LIFETIME, Clock, locked
+from ensemble.session.clients.replies import DEADLINE, LIFETIME, Clock, locked
 from ensemble.session.engine import client_state
 from ensemble.session.engine.types import HomePath, HomeStore, HookCall
 from ensemble.utils import json_records, save
@@ -29,8 +29,8 @@ CLAIMED_MAX = 64
 PROMPT_MAX = 4096  # characters of a normalized prompt kept for matching
 SCAN_MAX = 1 << 20  # bytes of the session file one steer's scan reads
 HOOK_SCAN_MAX = 4 << 20  # bytes of the session file one scan reads for all steers
-DEADLINES = {"Interrupt": 1.5}  # seconds from the hook's start; its budget is 3 s, bind's 1 s
-DEADLINE = 5.0  # other hooks', within their 10 s
+# s from the hook's start: Interrupt's budget is 3 s, bind's 1 s; DEADLINE is within other hooks' 10 s
+DEADLINES = {"Interrupt": 1.5}
 LABELS = ("SessionStart", "UserPromptSubmit", "Stop", "Interrupt")
 
 

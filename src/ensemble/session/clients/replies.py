@@ -15,6 +15,7 @@ from ensemble.utils import STALE_AGE, file_lock, read_beneath, save_reply
 
 STATE_MAX = 1 << 20
 LIFETIME = 6 * 3600  # an open turn's before it is stale
+DEADLINE = 5.0  # s a hook's reply work has from the hook's start
 Clock = Callable[[], float]
 
 

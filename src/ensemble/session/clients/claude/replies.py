@@ -12,13 +12,12 @@ from typing import Any
 
 from ensemble.session.clients import replies as shared
 from ensemble.session.clients.claude.common import read, size, texts, tracked
-from ensemble.session.clients.replies import LIFETIME, Clock, locked
+from ensemble.session.clients.replies import DEADLINE, LIFETIME, Clock, locked
 from ensemble.session.engine.types import HomeStore, HookCall
 from ensemble.utils import json_records, save
 
 SCAN_MAX = 4 << 20  # bytes of the transcript one scan reads
 STEERS_MAX = 16
-DEADLINE = 5.0  # seconds from the hook's start
 LABELS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "StopFailure")
 
 
