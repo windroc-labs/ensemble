@@ -30,6 +30,7 @@ BUFFER_MAX = 8 << 20
 HOOK_MAX = 1 << 20
 READ_SIZE = 65536
 TICK = 0.05
+SLOW_FACTOR_MAX = 10
 DISPLAY_GRACE = 2.0  # a client dead at once still reaches the first show's pane
 DISPLAY_DRAIN_WAIT = 9.0  # seconds without a successful display write after worker exit
 DIAGNOSTIC_CHARS = 8192
@@ -1620,7 +1621,7 @@ def probe(directory: str) -> str:
 
 def network_slow_factor(text: str) -> float:
     value = float(text)
-    if not 1 <= value <= 10:
+    if not 1 <= value <= SLOW_FACTOR_MAX:
         raise ValueError(text)
     return value
 
