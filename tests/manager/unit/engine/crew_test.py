@@ -134,8 +134,8 @@ class NetworkWaits(RosterCase):
             raise TimeoutExpired(ARGV, options["timeout"])
 
         with (
-            mock.patch("ensemble.manager.engine.crew._run_start", side_effect=run),
-            self.assertRaisesRegex(RuntimeError, f"within {BROKER_START + 3 * START_MARGIN} s"),
+            mock.patch("subprocess.Popen", side_effect=answered(run)),
+            self.assertRaisesRegex(RuntimeError, f"within {BROKER_START + 3 * START_MARGIN} sec"),
         ):
             Crew(self.roster).run(Spec("w1", ARGV))
 
