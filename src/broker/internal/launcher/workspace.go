@@ -100,7 +100,7 @@ func (h Host) checkWorkspace(ctx context.Context, d Daemon, volume, path string)
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
 	name := "ensemble-check-" + hex.EncodeToString(id)
-	cctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	cctx, cancel := context.WithTimeout(ctx, docker.Scaled(checkTimeout, h.SlowFactor))
 	defer cancel()
 	out, err = d.Runner.Run(cctx, []string{"run", "--rm", "--name", name, "--label", "ensemble.check=1", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--user", "agent", "--network", "none", "--mount", volumeMount(volume, path, true),

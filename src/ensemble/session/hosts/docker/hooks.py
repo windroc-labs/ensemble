@@ -9,6 +9,8 @@ import select
 import subprocess
 import time
 
+from ensemble.utils import network_wait
+
 HOOK_WAIT = 60
 
 
@@ -16,7 +18,7 @@ class HookWorker:
     """Started by the first call after its process ends; a call past `wait` s kills it."""
 
     def __init__(self, argv: list[str]) -> None:
-        self.argv, self.popen, self.wait = argv, subprocess.Popen, HOOK_WAIT
+        self.argv, self.popen, self.wait = argv, subprocess.Popen, network_wait(HOOK_WAIT)
         self.folder = argv[-1]
         self.proc: subprocess.Popen | None = None
 

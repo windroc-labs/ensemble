@@ -1,5 +1,33 @@
 # Upgrading
 
+## Broker protocol 45: network slow factor
+
+Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different
+protocols refuse each other, and a protocol 44 broker fails every Docker command on the new key.
+
+When the network to the Docker target is slow, for example Tailscale through a relay where each ssh connection takes
+seconds, raise `network_slow_factor` in the `[docker]` table of `~/.ensemble/config.local.toml`, beside `host` or
+`hosts` and `local_secrets`. Set it back to 1, or delete the line, once the network recovers:
+
+```toml
+[docker]
+host = "ssh://user@pc.tail1234.ts.net"
+local_secrets = ["ensemble-broker-env/mini-op-password", "ensemble-broker-env/mini-op-ssh-key"]
+network_slow_factor = 3
+```
+
+- It is a number from 1 to 10; absent, 1. Any other value fails every Docker command `docker_unreachable` ("invalid
+  target setting (network_slow_factor …)") and every session or delegate configuration read.
+- Each wait on the target's network is its usual limit times the factor: the broker's target check (15 s), its
+  container and volume cleanup (30 s) and workspace check (120 s); the session's docker calls (10 s), start wait
+  (60 s), Docker guard replies, harness close and request waits, state reads and hook replies; the delegate's Docker
+  start limit (120 s); crew's `ensemble-session` calls (30 s), the 120 s it allows a start beyond the broker's 1800 s,
+  and its stop grace (60 s); a new Docker worker's wait for its launch (60 s).
+- GitHub, Linear and other HTTP calls, local waits (a tmux worker's guard among them) and the broker's whole-command
+  limit (1800 s) stay as they are.
+- A changed value applies to the next broker command and the next wait; a running worker keeps the launch wait it
+  started with.
+
 ## Broker protocol 44: ordered remote Docker targets
 
 Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different
@@ -19,7 +47,7 @@ hosts both set)"). Add each address's host key to `~/.ssh/known_hosts` under tha
 
 - `ensemble-broker target` asks every address at once and lists a `remote` daemon per address, in order, then
   `local`. An address that answers an earlier one's daemon ID is that machine again and is left out; an address that
-  does not answer stays, with its reason, so one check waits at most 15 s however many addresses are down.
+  does not answer stays, with its reason, so one check waits at most 15 s (times `network_slow_factor` from protocol 45) however many addresses are down.
 - A new session that names no daemon and holds no lock starts on the first listed address that answered, else on the
   local Docker Desktop. Its harness logs each address it skipped, `ensemble-session: docker: <address> unreachable
   (<reason>)`, the last line ending `; starting on <daemon>`. A start with a lock uses only the first address and
@@ -51,7 +79,7 @@ host = "ssh://user@host"
 local_secrets = ["ensemble-broker-env/mini-op-password", "ensemble-broker-env/mini-op-ssh-key"]
 ```
 
-Any other key in the table (but `hosts`, from protocol 44), a table without `local_secrets` and one of `host` or
+Any other key in the table (but `hosts`, from protocol 44, and `network_slow_factor`, from protocol 45), a table without `local_secrets` and one of `host` or
 `hosts`, or a file that is not valid TOML fails every Docker command `docker_unreachable` ("invalid target setting").
 Only the broker reads the table: `ensemble-broker target` prints the configured daemons (`local`, and a `remote` one
 per address when `host` or `hosts` is set), the default one, and each daemon's ID or why it cannot be reached. The broker and the session send
@@ -63,7 +91,7 @@ every docker call to a daemon it lists, whatever `DOCKER_HOST`, `DOCKER_CONTEXT`
 - The host key must already be in `~/.ssh/known_hosts`. A new key is never accepted, and a changed key is refused.
 - The remote login shell must find `docker` on its PATH. The Docker Engine must be version 26 or newer.
 - Before any build or credential write, each broker command checks the target once. Start fails `docker_unreachable`
-  with the reason: connection failed (also when the target gives no answer within 15 s), authentication failed, host
+  with the reason: connection failed (also when the target gives no answer within 15 s, times `network_slow_factor` from protocol 45), authentication failed, host
   key unknown or mismatch, no docker CLI, daemon not running, or an Engine older than 26. A new session that names no
   daemon and holds no lock starts on the local Docker Desktop instead: its harness decides once and logs the target
   and the reason; the check before the start names them on stderr without promising a daemon.

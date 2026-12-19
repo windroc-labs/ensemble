@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -175,4 +176,23 @@ func TestWithHostDaemons(t *testing.T) {
 func withoutRunner(d launcher.Daemon) launcher.Daemon {
 	d.Runner = nil
 	return d
+}
+
+func TestTheLauncherHostTakesTheNetworkSlowFactor(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, docker.SettingFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[docker]\nhost = \"ssh://u@pc\"\nlocal_secrets = []\nnetwork_slow_factor = 2.5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got float64
+	_, err := withHost("check-clients", "", keys{Home: home}, io.Discard, func(h launcher.Host) (any, error) {
+		got = h.SlowFactor
+		return nil, nil
+	})
+	if err != nil || got != 2.5 {
+		t.Fatalf("%v %v", got, err)
+	}
 }

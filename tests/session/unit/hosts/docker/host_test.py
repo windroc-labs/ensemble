@@ -30,6 +30,7 @@ from ensemble.session.engine.daemon import (
     client_home,
     docker_call,
     load_record,
+    run_timeout,
     save_record,
 )
 from ensemble.session.engine.types import (
@@ -124,10 +125,11 @@ class FakeDocker:
         self.ep, self.order, self.ps, self.replies, self.inputs = ep, order, [], {}, []
         self.volumes, self.down, self.states = [], False, None
         self.readers, self.volume_rm, self.calls = [], (0, "", ""), []
-        self.others = {}
+        self.others, self.timeouts = {}, []
 
     def __call__(self, argv, env, *, input=None, timeout):
-        assert not set(CLEARED) & env.keys() and timeout <= RUN_TIMEOUT
+        assert not set(CLEARED) & env.keys() and timeout <= run_timeout()
+        self.timeouts.append(timeout)
         if argv[:2] == [DOCKER, "--host"] and argv[2] in self.others:
             return self.others[argv[2]](argv, env, input=input, timeout=timeout)
         assert argv[:3] == [DOCKER, "--host", self.ep], argv
@@ -2237,7 +2239,7 @@ class ReclaimTest(Base):
             ],
         }
         popen = FakePopen(
-            (b'{"protocol_version": "44"}\n', b"", 0), (json.dumps(down).encode(), b"", 0)
+            (b'{"protocol_version": "45"}\n', b"", 0), (json.dumps(down).encode(), b"", 0)
         )
         self.spawn_mock.side_effect = popen
         with mock.patch("sys.argv", [module.__file__, DOCKER]):
@@ -2808,6 +2810,14 @@ class TwoDaemonsTest(Base):
         self.remote.ps = []
         self.assertEqual(self.host.worker_liveness("w", GEN), Liveness.ABSENT)
         self.assertEqual(self.docker.execs(), [])
+
+    def test_its_docker_calls_wait_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.worker(self.docker, "w")
+        self.docker.ps.append(f"ensemble-w-{GEN}\tw\t{GEN}\trunning")
+        self.host.worker_liveness("w", GEN)
+        self.assertTrue(self.docker.execs())
+        self.assertEqual(set(self.docker.timeouts), {3 * RUN_TIMEOUT})
 
     def test_sweep_leaves_an_unreachable_daemon_alone(self):
         self.worker(self.docker, "mini")

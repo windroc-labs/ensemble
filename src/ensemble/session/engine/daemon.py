@@ -21,7 +21,7 @@ from ensemble.session.engine.types import (
     SessionError,
     Target,
 )
-from ensemble.utils import DOCKER_STATE, read_beneath, save
+from ensemble.utils import DOCKER_STATE, network_wait, read_beneath, save
 
 CLEARED = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG")
 RUN_TIMEOUT = 10
@@ -177,10 +177,21 @@ def _path(daemon: Daemon) -> str:
     return daemon.path
 
 
+def run_timeout() -> float:
+    return network_wait(RUN_TIMEOUT)
+
+
 def capped(
-    argv: list[str], env: dict[str, str], *, input: str | None = None, timeout: float = RUN_TIMEOUT
+    argv: list[str],
+    env: dict[str, str],
+    *,
+    input: str | None = None,
+    timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """argv's text result; Overflow past OUT_MAX bytes of stdout or stderr, or TimeoutExpired."""
+    """argv's text result; Overflow past OUT_MAX bytes of stdout or stderr, or TimeoutExpired;
+    `timeout` None: run_timeout().
+    """
+    timeout = run_timeout() if timeout is None else timeout
     with tempfile.TemporaryFile() as given:
         given.write((input or "").encode())
         given.seek(0)

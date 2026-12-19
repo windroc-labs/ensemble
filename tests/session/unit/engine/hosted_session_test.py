@@ -3573,6 +3573,29 @@ class OwnedHeadlessTest(HostedTuiBase):
                 return found
         self.fail("the headless worker never ended")
 
+    def test_its_stop_reads_on_for_the_scaled_close_wait(self):
+        class Lingering(ScriptedWorker):
+            def close(self):
+                self.closes += 1
+
+        self.network_slow_factor(3)
+        self.host.headless_worker = lambda name, _launch, metadata: Lingering(
+            name, metadata["generation"], [], None
+        )
+        self.channel = Channel.create()
+        spec = dataclasses.replace(self.spec(), client="fake", mode="headless", sid=SID)
+        owned = self.session.own(spec, owner=self.channel.directory)
+        now = [0.0]
+
+        def tick():
+            now[0] += 3
+            return now[0]
+
+        with mock.patch("time.monotonic", tick):
+            owned.stop()
+        self.assertGreaterEqual(now[0], 3 * CLOSE_WAIT)
+        self.assertLess(now[0], 4 * CLOSE_WAIT)
+
     def test_own_runs_it_nameless_under_a_generation_of_its_own(self):
         owned = self.own('{"type": "result", "text": "done"}\n', 0)
         self.assertEqual((owned.name, owned.sid), (None, SID))
@@ -4115,6 +4138,29 @@ class OwnedHeadlessStartTest(Case):
         )
         with open(os.path.join(self.spawned[2].directory, "request.json"), encoding="utf-8") as f:
             self.assertIsNone(json.load(f)["spec"]["name"])
+
+    def test_the_start_wait_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        wait = 3 * hosted_session.START_WAIT
+        times = iter([0.0, wait - 1, wait + 1])
+        channel = mock.Mock(directory=self.home, log=os.path.join(self.home, "none.log"))
+        channel.status.return_value = {"state": "starting"}
+        with self.assertRaisesRegex(SessionError, f"timed out after {wait + 1:.0f} s"):
+            hosted_session._await_start(
+                channel, lambda: False, clock=lambda: next(times), pause=lambda _s: None
+            )
+
+    def test_a_failed_spawn_outwaits_its_harness_close_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.harness_writes({"state": "starting"})
+        clock = itertools.chain([0.0], itertools.repeat(3 * hosted_session.START_WAIT + 1.0))
+        with (
+            mock.patch("time.monotonic", side_effect=lambda: next(clock)),
+            self.assertRaisesRegex(SessionError, "did not start"),
+        ):
+            self.session_cls.start(self.spec())
+        harness = self.popen.return_value
+        self.assertGreater(harness.wait.call_args_list[0].args[0], 2 * 3 * CLOSE_WAIT)
 
     def test_a_failed_spawn_terminates_its_harness_before_any_kill(self):
         self.harness_writes({"state": "starting"})

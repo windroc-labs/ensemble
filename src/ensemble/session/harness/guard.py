@@ -30,6 +30,7 @@ BUFFER_MAX = 8 << 20
 HOOK_MAX = 1 << 20
 READ_SIZE = 65536
 TICK = 0.05
+SLOW_FACTOR_MAX = 10
 DISPLAY_GRACE = 2.0  # a client dead at once still reaches the first show's pane
 DISPLAY_DRAIN_WAIT = 9.0  # seconds without a successful display write after worker exit
 DIAGNOSTIC_CHARS = 8192
@@ -146,7 +147,7 @@ def launch(data: bytes) -> dict:
     return value
 
 
-def await_launch(deadline: float) -> tuple[dict, bytes]:
+def await_launch(deadline: float) -> tuple[dict[str, object], bytes]:
     """The launch handoff, stdin's first frame, and the bytes read after it."""
     decoder = Decoder()
     while (left := deadline - time.monotonic()) > 0:
@@ -1618,6 +1619,13 @@ def probe(directory: str) -> str:
         os.close(descriptor)
 
 
+def network_slow_factor(text: str) -> float:
+    value = float(text)
+    if not 1 <= value <= SLOW_FACTOR_MAX:
+        raise ValueError(text)
+    return value
+
+
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attach")
@@ -1628,6 +1636,7 @@ def arguments() -> argparse.ArgumentParser:
     parser.add_argument("--size", type=size, default=SIZE)
     parser.add_argument("--probe")
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--network-slow-factor", type=network_slow_factor)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     return parser
 
@@ -1649,7 +1658,9 @@ def main(argv: list[str] | None = None) -> int:
             or args.size != SIZE
         ):
             parser.error("--serve takes no other option")
-        return serve()
+        return serve(args.network_slow_factor or 1.0)
+    if args.network_slow_factor is not None:
+        parser.error("--network-slow-factor takes --serve")
     if args.command[:1] == ["--"]:
         args.command.pop(0)
     if not args.command or not args.hook_socket:
@@ -1657,10 +1668,10 @@ def main(argv: list[str] | None = None) -> int:
     return supervise(args, None)
 
 
-def serve() -> int:
+def serve(slow: float = 1.0) -> int:
     """A Docker worker container's main process: its client as the launch handoff says."""
     try:
-        found, pending = await_launch(time.monotonic() + LAUNCH_WAIT)
+        found, pending = await_launch(time.monotonic() + LAUNCH_WAIT * slow)
     except (OSError, ValueError) as error:
         print(f"guard: {error}", file=sys.stderr)
         return 1

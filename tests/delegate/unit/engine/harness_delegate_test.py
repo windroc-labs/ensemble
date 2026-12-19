@@ -2372,6 +2372,12 @@ class StartedTest(HarnessCase):
         self.assertEqual(self.now, 120)
         self.assertFalse(self.drive().running())
 
+    def test_a_docker_start_limit_takes_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        message = self.failed(self.tui(docker=True))
+        self.assertEqual(message, f"tui session {AGENT} did not start in 360 s")
+        self.assertEqual(self.now, 360)
+
     def test_a_tmux_start_not_live_by_30_s_fails(self):
         message = self.failed(self.tui())
         self.assertEqual(message, f"tui session {AGENT} did not start in 30 s")

@@ -455,9 +455,10 @@ DOCKER_STDERR = ("no such volume", "cannot connect to the docker daemon")
 
 
 def docker_target_owner(repo: str) -> list[str]:
-    """The broker alone reads the Docker target setting and classifies a daemon's answers: no other
-    Go source names config.local.toml, no Python holds an ssh:// address or matches Docker's error
-    text, and no client code names the Mac's docker-state directory.
+    """The broker alone reads the Docker target setting (Python only its network_slow_factor) and
+    classifies a daemon's answers: no other Go source names config.local.toml, no Python holds an
+    ssh:// address or matches Docker's error text, and no client code names the Mac's docker-state
+    directory.
     """
     found = []
     for rel, text in _files(os.path.join(repo, "src"), "", errors="replace"):

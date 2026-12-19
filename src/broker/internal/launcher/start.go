@@ -175,7 +175,7 @@ func (h Host) Start(ctx context.Context, path string) (result StartResult, retEr
 	}
 	lap("checks")
 	if created && m.Prefetch != nil {
-		if err := h.prefetch(ctx, launch{d, c, m, info}, r, px); err != nil {
+		if err := h.prefetch(ctx, launch{d, c, m, info, h.SlowFactor}, r, px); err != nil {
 			return StartResult{}, err
 		}
 		lap("prefetch")
@@ -191,7 +191,7 @@ func (h Host) Start(ctx context.Context, path string) (result StartResult, retEr
 			return StartResult{}, err
 		}
 	}
-	result, held, err = h.create(ctx, launch{d, c, m, info}, route, facts, lap)
+	result, held, err = h.create(ctx, launch{d, c, m, info, h.SlowFactor}, route, facts, lap)
 	if errors.Is(err, errTaken) {
 		lostName = true
 		return StartResult{}, taken(c)
@@ -290,6 +290,7 @@ type launch struct {
 	c    string
 	m    Manifest
 	info imageInfo
+	slow float64 // the guard's network slow factor
 }
 
 func (l launch) runArgs(route egress, mountFlags []string) []string {
@@ -321,7 +322,11 @@ func (l launch) runArgs(route egress, mountFlags []string) []string {
 	for _, k := range slices.Sorted(maps.Keys(m.Labels)) {
 		args = append(args, "--label", k+"="+m.Labels[k])
 	}
-	return append(append(args, mountFlags...), "--entrypoint", "/usr/bin/tini", l.info.ID, "--", Python, "-I", Guard, "--serve")
+	args = append(append(args, mountFlags...), "--entrypoint", "/usr/bin/tini", l.info.ID, "--", Python, "-I", Guard, "--serve")
+	if l.slow > 1 {
+		args = append(args, "--network-slow-factor", strconv.FormatFloat(l.slow, 'g', -1, 64))
+	}
+	return args
 }
 
 // boot creates l's container and readies it for its credentials; errTaken: another start made it first.
@@ -533,7 +538,7 @@ const cleanupTimeout = 30 * time.Second
 
 // rollback deletes c on a fresh context so a signal or cancelled caller still cleans up.
 func (h Host) rollback(ctx context.Context, d Daemon, c string, e *protocol.Error) {
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), docker.Scaled(cleanupTimeout, h.SlowFactor))
 	defer cancel()
 	removed, err := h.remove(rctx, d, c)
 	switch {

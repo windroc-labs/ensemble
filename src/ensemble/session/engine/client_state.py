@@ -41,7 +41,7 @@ from ensemble.session.engine.types import (
     StateKind,
     StateStat,
 )
-from ensemble.utils import module_roots, source_path
+from ensemble.utils import module_roots, network_wait, source_path
 
 ENTRIES_MAX = 65536
 ARCHIVE_TYPES = (tarfile.REGTYPE, tarfile.AREGTYPE)
@@ -406,7 +406,10 @@ class _Connection:
             if starting is None or (starting.poll() is not None and now - started >= 1):
                 starting, started = _spawn(self.daemon_id, path), now
             time.sleep(0.05)
-        self.sock, self.frames = sock, Frames(sock.fileno(), CLIENT_WAIT, "state service")
+        self.sock, self.frames = (
+            sock,
+            Frames(sock.fileno(), network_wait(CLIENT_WAIT), "state service"),
+        )
         return sock
 
 

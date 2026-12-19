@@ -53,6 +53,13 @@ class PathsTest(Case):
         self.assertEqual(found["language"], own["language"])
         self.assertEqual(found["hosts"], read_session_config(local=os.devnull)["hosts"])
 
+    def test_a_bad_network_slow_factor_fails_the_read(self):
+        local = os.path.join(self.home, "config.local.toml")
+        with open(local, "w", encoding="utf-8") as f:
+            f.write("[docker]\nnetwork_slow_factor = 0\n")
+        with self.assertRaisesRegex(ValueError, r"\[docker\] network_slow_factor"):
+            read_config(local=local)
+
     def test_the_delegate_reads_no_hosts_or_clients(self):
         found = read_config()
         self.assertEqual(found["delegates"], {})

@@ -63,7 +63,7 @@ def loads(text: str) -> dict:
     return tomllib.loads(text)
 
 
-def load(path: str) -> dict:
+def load(path: str) -> dict[str, Any]:
     with open(path, "rb") as f:
         return tomllib.load(f)
 

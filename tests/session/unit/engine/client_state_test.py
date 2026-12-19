@@ -534,6 +534,19 @@ class ReaderTest(StateCase):
         self.assertTrue(self.volumes.readers[0].killed)
         self.assertEqual(STORE.read(file), b"abc")
 
+    def test_the_state_service_reply_waits_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.put("a/t", b"abc")
+        wait, seen = select.select, []
+
+        def spy(readable, writable, broken, timeout=None):
+            seen.append(timeout)
+            return wait(readable, writable, broken, timeout)
+
+        with mock.patch("select.select", spy):
+            self.assertEqual(STORE.read(at("a/t")), b"abc")
+        self.assertIn(3 * client_state.CLIENT_WAIT, seen)
+
 
 class SharedReaderTest(StateCase):
     def setUp(self):

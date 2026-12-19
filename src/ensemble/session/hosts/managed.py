@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from typing import Any
 
 from ensemble.session.engine.types import (
     ConfigError,
@@ -24,7 +25,7 @@ from ensemble.session.engine.types import (
     WorkerOutput,
 )
 from ensemble.session.harness import guard
-from ensemble.session.hosts.base import GUARD_WAIT, InteractiveProcess
+from ensemble.session.hosts.base import InteractiveProcess, guard_wait
 
 QUEUE_MAX = 8 << 20
 
@@ -81,6 +82,10 @@ def key_bytes(key: KeyPress) -> bytes:
 
 
 class ManagedProcess(InteractiveProcess):
+    remote = False  # its guard runs across a network
+    proc: Any  # a guard transport: a Popen or a test's fake
+    code: Any  # None, then its exit frame's int
+
     def __init__(self, name, generation, proc, *, terminal, start_reader=True):
         self.name, self.generation, self.proc = name, generation, proc
         self.terminal = terminal
@@ -211,7 +216,7 @@ class ManagedProcess(InteractiveProcess):
         finally:
             self.proc.stdout.close()
             try:
-                self.proc.wait(timeout=GUARD_WAIT)
+                self.proc.wait(timeout=guard_wait(remote=self.remote))
             except subprocess.TimeoutExpired:
                 self.fail("guard transport exit unconfirmed")
             with self.condition:
@@ -223,7 +228,9 @@ class ManagedProcess(InteractiveProcess):
 
     def await_start(self) -> None:
         with self.condition:
-            self.condition.wait_for(lambda: self.started or self.failure is not None, GUARD_WAIT)
+            self.condition.wait_for(
+                lambda: self.started or self.failure is not None, guard_wait(remote=self.remote)
+            )
             self.checked()
             if not self.started:
                 self.fail("guard exec confirmation timed out")
@@ -280,7 +287,7 @@ class ManagedProcess(InteractiveProcess):
         self.checked()
         wire = memoryview(guard.frame(kind, data))
         with self.sending:
-            deadline = time.monotonic() + GUARD_WAIT
+            deadline = time.monotonic() + guard_wait(remote=self.remote)
             while wire:
                 self.checked()
                 left = deadline - time.monotonic()
@@ -305,7 +312,8 @@ class ManagedProcess(InteractiveProcess):
         """
         with self.condition:
             self.condition.wait_for(
-                lambda: self.code is not None or self.failure is not None, GUARD_WAIT
+                lambda: self.code is not None or self.failure is not None,
+                guard_wait(remote=self.remote),
             )
             if self.code is not None and self.failure is None:
                 raise SessionError(f"worker {self.name}: exited") from error
@@ -351,7 +359,7 @@ class ManagedProcess(InteractiveProcess):
                     lambda: (
                         not self.view_pending or self.failure is not None or self.code is not None
                     ),
-                    GUARD_WAIT,
+                    guard_wait(remote=self.remote),
                 )
                 self.checked()
                 if self.code is not None:
@@ -366,7 +374,7 @@ class ManagedProcess(InteractiveProcess):
                     lambda: (
                         self.view is not None or self.failure is not None or self.code is not None
                     ),
-                    GUARD_WAIT,
+                    guard_wait(remote=self.remote),
                 )
                 self.checked()
                 if self.view is None:
@@ -394,7 +402,8 @@ class ManagedProcess(InteractiveProcess):
                     raise  # else its exit came first: nothing left to end
             with self.condition:
                 self.condition.wait_for(
-                    lambda: self.code is not None or self.failure is not None, GUARD_WAIT
+                    lambda: self.code is not None or self.failure is not None,
+                    guard_wait(remote=self.remote),
                 )
                 self.checked()
                 if self.code is None:
@@ -403,7 +412,7 @@ class ManagedProcess(InteractiveProcess):
         self.end_releases()
         self.proc.stdin.close()
         try:
-            self.proc.wait(timeout=GUARD_WAIT)
+            self.proc.wait(timeout=guard_wait(remote=self.remote))
         except subprocess.TimeoutExpired as error:
             raise Unanswered(f"worker {self.name}: guard exit unconfirmed") from error
         self._join(self.reader)
@@ -412,6 +421,6 @@ class ManagedProcess(InteractiveProcess):
 
     def _join(self, thread: threading.Thread | None) -> None:
         if thread is not None:
-            thread.join(timeout=GUARD_WAIT)
+            thread.join(timeout=guard_wait(remote=self.remote))
             if thread.is_alive():
                 raise Unanswered(f"worker {self.name}: channel still open")

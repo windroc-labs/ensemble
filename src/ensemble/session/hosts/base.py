@@ -48,6 +48,7 @@ from ensemble.utils import (
     Display,
     Record,
     events_file,
+    network_wait,
     printable_abs,
     read_regular,
     resume_command,
@@ -70,6 +71,11 @@ RECORD = "record"  # "<generation>\t<Record line>": its crew Record
 STATE_MAX = 1 << 16
 ACTIVITY_MAX = 256
 _PHASE: ContextVar[Callable[[str | None, float], None] | None] = ContextVar("phase", default=None)
+
+
+def guard_wait(*, remote: bool) -> float:
+    """A remote guard answers across a network."""
+    return network_wait(GUARD_WAIT) if remote else GUARD_WAIT
 
 
 @contextlib.contextmanager

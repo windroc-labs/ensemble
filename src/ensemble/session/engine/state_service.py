@@ -25,7 +25,7 @@ from typing import TypeGuard, cast
 
 from ensemble.session.engine import daemon
 from ensemble.session.engine.types import SESSION_NAME, DaemonRecord, SessionError, StateHeader
-from ensemble.utils import control_root
+from ensemble.utils import control_root, network_wait
 
 READ_MAX = 64 << 20
 HEADER_MAX = 32 << 20
@@ -137,7 +137,7 @@ class _Container:
         self.owner, self.proc, self.mounted = owner, proc, mounted
         self.fresh = True
         fd = proc.stdout.fileno() if proc.stdout else -1
-        self.frames = Frames(fd, REPLY_TIMEOUT, "state reader")
+        self.frames = Frames(fd, network_wait(REPLY_TIMEOUT), "state reader")
 
     def alive(self) -> bool:
         return self.proc.poll() is None
@@ -147,7 +147,7 @@ class _Container:
             raise BrokenPipeError(errno.EPIPE, "state reader has no stdin")
         self.proc.stdin.write(json.dumps(request).encode() + b"\n")
         self.proc.stdin.flush()
-        self.frames.timeout = REPLY_TIMEOUT
+        self.frames.timeout = network_wait(REPLY_TIMEOUT)
         head = header(self.frames.line(HEADER_MAX))
         if head["length"] > bound:
             raise OSError(errno.EPROTO, "state reader reply: over its bound")

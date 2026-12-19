@@ -19,10 +19,10 @@ from ensemble.manager.engine.crew import (
     DESCENDANTS,
     GRACE,
     HERE,
-    RECOVERY_AGE,
     RECOVERY_MARGIN,
-    START_TIMEOUT,
     Crew,
+    recovery_age,
+    start_timeout,
 )
 from ensemble.manager.engine.roster import LOCK_TIMEOUT, Roster
 from ensemble.manager.engine.types import Held, RosterError, Spec, Stale, State, StatusError
@@ -59,7 +59,8 @@ class CrewTest(Case):
     def calls(self, verb):
         return [call for call in ctl.calls(self.ctl_dir) if call["argv"][0] == verb]
 
-    def age(self, name, seconds=RECOVERY_AGE + 1, *, instant=None):
+    def age(self, name, seconds=None, *, instant=None):
+        seconds = recovery_age() + 1 if seconds is None else seconds
         path = os.path.join(self.directory, "roster.json")
         with open(path, encoding="utf-8") as stream:
             value = json.load(stream)
@@ -413,7 +414,7 @@ class CrewTest(Case):
                     else:
                         self.gone(name)
                         self.roster.claim_resume(name)
-                    self.age(name, RECOVERY_AGE + offset, instant=instant)
+                    self.age(name, recovery_age() + offset, instant=instant)
                     with self.listed(), mock.patch("datetime.datetime", wraps=datetime) as clock:
                         clock.now.return_value = instant
                         self.crew.attach()
@@ -424,7 +425,7 @@ class CrewTest(Case):
 
     def test_attach_preserves_commit_during_legitimate_delayed_launch_and_resume(self):
         origin = datetime(2026, 10, 13, 12, microsecond=999999, tzinfo=UTC)
-        duration = START_TIMEOUT + GRACE + 4 * LOCK_TIMEOUT
+        duration = start_timeout() + GRACE + 4 * LOCK_TIMEOUT
         for state in (State.STARTING, State.RESUMING):
             name = f"delayed-{state}"
             original = None if state == State.STARTING else self.gone(name)
@@ -479,7 +480,7 @@ class CrewTest(Case):
                             ).total_seconds()
                             self.assertGreater(age, duration)
                             self.assertGreater(age - duration, RECOVERY_MARGIN / 2)
-                            self.assertLess(age, RECOVERY_AGE)
+                            self.assertLess(age, recovery_age())
                             Crew(Roster(self.directory)).attach()
                             self.assertEqual(Roster(self.directory).entries()[name].state, state)
                         finally:

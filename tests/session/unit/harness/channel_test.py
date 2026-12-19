@@ -44,6 +44,19 @@ EVENTS = (
 )
 
 
+class WaitsTest(Case):
+    def test_waits_take_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.assertEqual(
+            (channel.close_wait(), channel.request_wait(), channel.end_wait()),
+            (
+                3 * channel.CLOSE_WAIT,
+                3 * channel.REQUEST_WAIT,
+                3 * (channel.CLOSE_WAIT + channel.REQUEST_WAIT) + channel.DRAIN,
+            ),
+        )
+
+
 class Base(Case):
     def setUp(self):
         self.channel = Channel.create()
@@ -445,6 +458,17 @@ class AskTest(Base):
         self.assertEqual((op, data["text"]), (Op.SEND, "next"))
         self.assertGreaterEqual(data["_send_deadline"], before + 1)
         self.assertLessEqual(data["_send_deadline"], after + 1)
+
+    def test_an_ask_without_a_timeout_waits_by_the_network_slow_factor(self):
+        self.network_slow_factor(3)
+        self.hold_lock()
+        self.serve(lambda ident: self.channel.reply(ident, ok=True))
+        before = time.monotonic()
+        self.assertEqual(self.channel.ask(Op.SEND, {"text": "next"}), {})
+        after = time.monotonic()
+        deadline = self.served[0][1]["_send_deadline"]
+        self.assertGreaterEqual(deadline, before + 3 * channel.REQUEST_WAIT - 1)
+        self.assertLessEqual(deadline, after + 3 * channel.REQUEST_WAIT - 1)
 
     def test_a_refusal_raises_its_error(self):
         self.hold_lock()
