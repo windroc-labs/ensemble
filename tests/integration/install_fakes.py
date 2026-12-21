@@ -416,13 +416,23 @@ def gh(args):
     uv = os.environ.get("UV_CACHE_DIR") or xdg("XDG_CACHE_HOME", ".cache") / "uv"
     mark(Path(uv, "installer-cache"), "fake uv cache")
     logout = ["auth", "logout", "--hostname", "github.com"]
-    status = ["auth", "status", "--hostname", "github.com", "--json", "hosts"]
+    status = ["auth", "status", "--hostname", "github.com"]
     done = login("gh", args, status, ["auth", "login", *args[2:]], logout)
-    if args == status:
-        account = {"state": "error" if done else "success", "host": "github.com", "active": True}
-        out(json.dumps({"hosts": {"github.com": [account]}}) + "\n")
-        return 0
-    return done
+    if args != status:
+        return done
+    # gh-expired: a second stored account whose token is invalid, as gh auth status reports it.
+    expired = (FAKES / "gh-expired").exists()
+    lines = ["  ✓ Logged in to github.com account tester (keyring)"] if done == 0 else []
+    if expired:
+        lines += [
+            "  X Failed to log in to github.com account bot (keyring)",
+            "  - The token in keyring is invalid.",
+        ]
+    out(
+        "".join(f"{line}\n" for line in ["github.com", *lines]),
+        sys.stderr if done or expired else sys.stdout,
+    )
+    return 1 if done or expired else 0
 
 
 def marketplace_name(source):

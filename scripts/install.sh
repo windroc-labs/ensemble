@@ -1092,17 +1092,11 @@ apps() {
 }
 
 # Shared with install-cleanup.sh; exit 0 when one github.com account works. gh auth status exits 1 when any stored
-# account's token is invalid, so its JSON is read; gh before 2.81 has no --json and falls back to that exit code.
+# account's token is invalid, so its per-account lines are read: gh prints "Logged in to" for each one that works.
 gh_logged_in() {
   local status
-  status=$(gh auth status --hostname github.com --json hosts) || {
-    gh auth status --hostname github.com
-    return
-  }
-  python3 -I -c '
-import json, sys
-accounts = [a for host in json.load(sys.stdin)["hosts"].values() for a in host]
-sys.exit(0 if any(a.get("state") == "success" for a in accounts) else 1)' <<<"$status"
+  status=$(gh auth status --hostname github.com 2>&1)
+  grep -qF 'Logged in to ' <<<"$status"
 }
 
 # Exit 0 when client $1 (gh or codex) has a saved login.

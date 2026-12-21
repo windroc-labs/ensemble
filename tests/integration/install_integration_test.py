@@ -103,7 +103,7 @@ PROVIDER_ANSWERS = (
 SUDO_Q = r"Password:"
 WRITE_Q = r"Write it\? \[y/N\]"
 GH_LOGIN = "gh auth login --hostname github.com --git-protocol https --web"
-GH_STATUS = "gh auth status --hostname github.com --json hosts"
+GH_STATUS = "gh auth status --hostname github.com"
 PEM_Q = r"private key \(\.pem; [^)]*\), empty to skip:"
 DOCKER_LOGINS = ((PEM_Q, ""),)
 # Docker's context store directory for context desktop-linux.
@@ -6556,6 +6556,22 @@ exec /bin/rm "$@"
             result.stderr,
         )
         self.assertNotIn("login\tgh", self.ledger())
+
+    def test_gh_login_with_an_expired_second_account(self):
+        """One working github.com account is a login though another stored account's token is invalid; with
+        none working the installer logs in, and the cleanup still logs its login out."""
+        self.assert_ok(self.fresh("--clients", "claude", "--no-docker", "--no-board"))
+        (self.fakes / "gh-expired").write_text("")
+        result = self.run_install("--password-stdin", stdin=PASSWORD + "\n")
+        self.assert_ok(result)
+        self.assertIn("==> GitHub CLI login\n    skip: logged in", result.stderr)
+        self.assertNotIn(GH_LOGIN, self.calls())
+        (self.fakes / "login/gh").unlink()
+        self.assert_ok(self.run_install("--password-stdin", stdin=PASSWORD + "\n"))
+        self.assertIn(GH_LOGIN, self.calls())
+        self.assert_ok(self.cleanup("--yes", "--password-stdin", stdin=PASSWORD + "\n"))
+        self.assertIn("gh auth logout --hostname github.com", self.calls())
+        self.assertFalse((self.fakes / "login/gh").exists())
 
     def codex_rejects(self, words=""):
         """Codex logged in, its server rejecting the `codex plugin` sub-commands `words` (all when empty)."""
