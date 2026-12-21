@@ -2443,10 +2443,18 @@ class TuiStartTest(HostedTuiBase):
         own = CommandView("/fake/attach w1 run", ("/fake/attach", "w1", "run"))
         with (
             mock.patch.object(self.host, "attach_target", side_effect=SessionError("no worker")),
-            mock.patch.object(self.host, "_attach_target", return_value=own) as target,
+            mock.patch.object(self.host, "generation_target", return_value=own) as target,
         ):
             self.assertEqual(session.attach_command(), "/fake/attach w1 run")
         target.assert_called_once_with("w1", session.generation)
+
+    def test_its_attach_command_is_not_showable_without_a_target(self):
+        session = self.tui(name="w1")
+        with (
+            mock.patch.object(self.host, "generation_target", return_value=None),
+            self.assertRaisesRegex(NotShowable, "cannot show"),
+        ):
+            session.attach_command()
 
     def test_a_tui_status_carries_its_cwd_then_is_gone_once_stopped(self):
         session = self.tui(name="w1")

@@ -79,9 +79,10 @@ class TmuxHost(Host):
             raise SessionError(f"no tmux worker {name}")
         if live == Liveness.UNKNOWN:
             raise Unanswered(f"worker {name}: guard unknown")
-        return self._attach_target(name, generation)
+        return self.generation_target(name, generation)
 
-    def _attach_target(self, name: str, generation: str) -> CommandView:
+    def generation_target(self, name: str, generation: str) -> CommandView:
+        """Live or not: no liveness probe."""
         name = _session(name)
         if not managed.GENERATION.fullmatch(generation):
             raise SessionError(f"worker {name}: bad generation {generation!r:.80}")

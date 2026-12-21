@@ -1504,7 +1504,7 @@ class HostedSession(Session):
         _, name = self._shown("attach_command")
         generation = self._running.generation
         assert generation is not None
-        target = self._host._attach_target(name, generation)
+        target = self._host.generation_target(name, generation)
         if target is None:
             raise NotShowable(f"host {self._host.name} cannot show")
         return target.printed
