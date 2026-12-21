@@ -1542,23 +1542,34 @@ class DockerHost(Host):
         found = self._containers().get(name)
         if found is None:
             raise SessionError(f"no docker session {name}")
-        display = guard.run_paths(found.generation)["display"]
-        argv = docker_call(
-            self.docker,
-            *("exec", "-it", found.container, IMAGE_PYTHON, "-I", GUARD),
-            *("--attach", display),
-            daemon=found.daemon,
-        )[0]
-        return CommandView(
-            printed=shlex.join(argv),
-            argv=(
-                "/usr/bin/env",
-                *(arg for key in CLEARED for arg in ("-u", key)),
-                *attach_env(found.daemon),
-                *argv,
-            ),
-            run=display,
-        )
+        return _view(self.docker, found.container, found.generation, found.daemon)
+
+    def generation_target(self, name: str, generation: str) -> CommandView:
+        """Live or not: its recorded daemon's, unlisted."""
+        if not SESSION_NAME.fullmatch(name) or not GEN.fullmatch(generation):
+            raise SessionError(f"no docker session {name!r:.80}")
+        container = container_name(name, generation)
+        return _view(self.docker, container, generation, self._session_daemon(name))
+
+
+def _view(docker: str, container: str, generation: str, daemon: Daemon) -> CommandView:
+    display = guard.run_paths(generation)["display"]
+    argv = docker_call(
+        docker,
+        *("exec", "-it", container, IMAGE_PYTHON, "-I", GUARD),
+        *("--attach", display),
+        daemon=daemon,
+    )[0]
+    return CommandView(
+        printed=shlex.join(argv),
+        argv=(
+            "/usr/bin/env",
+            *(arg for key in CLEARED for arg in ("-u", key)),
+            *attach_env(daemon),
+            *argv,
+        ),
+        run=display,
+    )
 
 
 if __name__ == "__main__":
