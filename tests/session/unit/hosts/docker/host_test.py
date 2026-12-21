@@ -2690,6 +2690,26 @@ class AttachTargetTest(Base):
         with self.assertRaisesRegex(SessionError, "^no docker session x$"):
             self.host.attach_target("x")
 
+    def test_a_runs_target_is_its_recorded_daemons_once_its_container_is_gone(self):
+        self.two_daemons()
+        self.recorded("w", self.pc)
+        self.listed()
+        argv = [
+            *(DOCKER, "--host", self.pc.endpoint, "exec", "-it", CONTAINER, PYTHON, "-I"),
+            *(worker_module.GUARD, "--attach", f"/run/ensemble/guard/{GEN}/display"),
+        ]
+        with self.assertRaisesRegex(SessionError, "^no docker session w$"):
+            self.host.attach_target("w")
+        target = self.host.generation_target("w", GEN)
+        self.assertEqual(target.printed, shlex.join(argv))
+        self.assertEqual(target.argv[-len(argv) :], tuple(argv))
+        self.assertEqual(target.run, f"/run/ensemble/guard/{GEN}/display")
+
+    def test_a_runs_target_refuses_an_invalid_name_or_generation(self):
+        for name, generation in (("a b", GEN), ("w", "../x")):
+            with self.subTest(name=name, generation=generation), self.assertRaises(SessionError):
+                self.host.generation_target(name, generation)
+
 
 class TwoDaemonsTest(Base):
     """REMOTE beside the local Docker Desktop: listing, sweep and liveness on both."""

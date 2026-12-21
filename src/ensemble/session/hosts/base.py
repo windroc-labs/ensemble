@@ -383,6 +383,10 @@ class Host(ABC):
         """None if not attachable."""
         return None
 
+    def generation_target(self, name: str, generation: str) -> CommandView | None:
+        """Run `generation`'s target."""
+        return self.attach_target(name)
+
     _inherit_env = True
 
     def _client_context(self) -> ClientContext:

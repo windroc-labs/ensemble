@@ -68,6 +68,7 @@ from ensemble.session.harness.view import OwnedSession
 from ensemble.session.hosts.docker.host import DockerHost
 from ensemble.session.hosts.docker.worker import DockerWorker
 from ensemble.session.hosts.tmux import TmuxHost, managed
+from ensemble.session.hosts.types import CommandView
 from ensemble.session.modes import tui
 from ensemble.session.viewer import hidden as hidden_store
 from ensemble.utils import ACCOUNT_ENV, Record, StatusState, inode_lock, load_class
@@ -2425,10 +2426,9 @@ class TuiStartTest(HostedTuiBase):
         terminal = self.host.processes["w1"]
         self.assertTrue(session.showable)
         self.host.calls.screen.return_value = "pane text"
-        self.host.calls.attach_command.return_value = "terminal attach w1"
         self.assertEqual((session.alive(), session.screen(5)), (True, "pane text"))
         self.host.calls.screen.assert_any_call(terminal, 5)
-        self.assertEqual(session.attach_command(), "terminal attach w1")
+        self.assertEqual(session.attach_command(), "/fake/attach w1")
         session.send("hi")
         self.assertEqual(
             terminal.calls.send.call_args_list, [mock.call(Paste("hi")), mock.call(Key("Enter"))]
@@ -2436,6 +2436,25 @@ class TuiStartTest(HostedTuiBase):
         session.stop()
         terminal.calls.close.assert_called_once_with()
         self.assertFalse(os.path.lexists(os.path.join(self.root, "w1")))
+
+    def test_its_attach_command_names_its_own_run_once_its_guard_ended(self):
+        """A start that outlives its client's guard still names the run it began."""
+        session = self.tui(name="w1")
+        own = CommandView("/fake/attach w1 run", ("/fake/attach", "w1", "run"))
+        with (
+            mock.patch.object(self.host, "attach_target", side_effect=SessionError("no worker")),
+            mock.patch.object(self.host, "generation_target", return_value=own) as target,
+        ):
+            self.assertEqual(session.attach_command(), "/fake/attach w1 run")
+        target.assert_called_once_with("w1", session.generation)
+
+    def test_its_attach_command_is_not_showable_without_a_target(self):
+        session = self.tui(name="w1")
+        with (
+            mock.patch.object(self.host, "generation_target", return_value=None),
+            self.assertRaisesRegex(NotShowable, "cannot show"),
+        ):
+            session.attach_command()
 
     def test_a_tui_status_carries_its_cwd_then_is_gone_once_stopped(self):
         session = self.tui(name="w1")

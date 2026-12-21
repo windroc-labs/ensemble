@@ -1500,8 +1500,14 @@ class HostedSession(Session):
         viewer.hide(name, self._host)
 
     def attach_command(self) -> str:
-        viewer, name = self._shown("attach_command")
-        return viewer.attach_command(name, self._host)
+        """Its run's, live or not."""
+        _, name = self._shown("attach_command")
+        generation = self._running.generation
+        assert generation is not None
+        target = self._host.generation_target(name, generation)
+        if target is None:
+            raise NotShowable(f"host {self._host.name} cannot show")
+        return target.printed
 
     def content(self) -> str:
         if self.status().state == StatusState.DONE and self.reply:
