@@ -103,6 +103,7 @@ PROVIDER_ANSWERS = (
 SUDO_Q = r"Password:"
 WRITE_Q = r"Write it\? \[y/N\]"
 GH_LOGIN = "gh auth login --hostname github.com --git-protocol https --web"
+GH_STATUS = "gh auth status --hostname github.com --json hosts"
 PEM_Q = r"private key \(\.pem; [^)]*\), empty to skip:"
 DOCKER_LOGINS = ((PEM_Q, ""),)
 # Docker's context store directory for context desktop-linux.
@@ -826,12 +827,12 @@ class InstallTest(Case):
         tty = result.tty
         self.assertLess(tty.index("Write it?"), tty.index("Choose what to install"))
         self.assertLess(tty.index("Choose what to install"), tty.index("config.local.toml:"))
-        logins = [c for c in calls if " login" in c or c.endswith(" status")]
+        logins = [c for c in calls if " login" in c or c.endswith(" status") or c == GH_STATUS]
         self.assertEqual(
             logins,
             [
-                "gh auth status",
-                "gh auth login --hostname github.com --git-protocol https --web",
+                GH_STATUS,
+                GH_LOGIN,
                 "codex login status",
                 "codex login",
             ],

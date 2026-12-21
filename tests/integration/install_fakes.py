@@ -416,7 +416,13 @@ def gh(args):
     uv = os.environ.get("UV_CACHE_DIR") or xdg("XDG_CACHE_HOME", ".cache") / "uv"
     mark(Path(uv, "installer-cache"), "fake uv cache")
     logout = ["auth", "logout", "--hostname", "github.com"]
-    return login("gh", args, ["auth", "status"], ["auth", "login", *args[2:]], logout)
+    status = ["auth", "status", "--hostname", "github.com", "--json", "hosts"]
+    done = login("gh", args, status, ["auth", "login", *args[2:]], logout)
+    if args == status:
+        account = {"state": "error" if done else "success", "host": "github.com", "active": True}
+        out(json.dumps({"hosts": {"github.com": [account]}}) + "\n")
+        return 0
+    return done
 
 
 def marketplace_name(source):
