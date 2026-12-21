@@ -128,6 +128,7 @@ SHARED = (
     "terminal",
     "egress_absent",
     "opencode_config_edit",
+    "gh_logged_in",
 )
 LOADED = "com.windroc.ensemble.router com.windroc.ensemble.promote"
 UNLOAD = (

@@ -429,6 +429,20 @@ plugins() {
   done <<<"$(of_kind codex-plugin; of_kind codex-marketplace; of_kind claude-plugin; of_kind claude-marketplace)"
 }
 
+# Shared with install-cleanup.sh; exit 0 when one github.com account works. gh auth status exits 1 when any stored
+# account's token is invalid, so its JSON is read; gh before 2.81 has no --json and falls back to that exit code.
+gh_logged_in() {
+  local status
+  status=$(gh auth status --hostname github.com --json hosts) || {
+    gh auth status --hostname github.com
+    return
+  }
+  python3 -I -c '
+import json, sys
+accounts = [a for host in json.load(sys.stdin)["hosts"].values() for a in host]
+sys.exit(0 if any(a.get("state") == "success" for a in accounts) else 1)' <<<"$status"
+}
+
 logins() {
   local client
   step logins
@@ -437,8 +451,8 @@ logins() {
     need "$client"
     case $client in
       gh)
-        if gh auth status </dev/null >/dev/null 2>&1; then gh auth logout --hostname github.com <&3 >&3 2>&3 || true; fi
-        ! gh auth status </dev/null >/dev/null 2>&1 || die "gh is still logged in"
+        if gh_logged_in </dev/null >/dev/null 2>&1; then gh auth logout --hostname github.com <&3 >&3 2>&3 || true; fi
+        ! gh_logged_in </dev/null >/dev/null 2>&1 || die "gh is still logged in"
         ;;
       claude)
         if claude auth status </dev/null >/dev/null 2>&1; then claude auth logout <&3 >&3 2>&3 || true; fi
