@@ -228,6 +228,20 @@ class AttachTargetTest(Base):
         with self.assertRaises(SessionError):
             self.host.attach_target("a b")
 
+    def test_a_runs_target_needs_no_live_guard(self):
+        directory = _worker(self, "w1", state="exited", live=False)
+        with self.assertRaises(SessionError):
+            self.host.attach_target("w1")
+        target = self.host._attach_target("w1", "a" * 32)
+        self.assertEqual(target.argv[-2:], ("--attach", directory + "/" + "a" * 32 + "/display"))
+        self.assertEqual(shlex.split(target.printed), list(target.argv))
+        self.assertEqual(self.tmux.mock_calls, [])
+
+    def test_a_runs_target_refuses_an_invalid_name_or_generation(self):
+        for name, generation in (("a b", "a" * 32), ("w1", "../x")):
+            with self.subTest(name=name, generation=generation), self.assertRaises(SessionError):
+                self.host._attach_target(name, generation)
+
 
 class ListTest(Base):
     def worker(self, name, *, host="tmux", generation="g" * 32, mark=None):
