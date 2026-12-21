@@ -429,6 +429,14 @@ plugins() {
   done <<<"$(of_kind codex-plugin; of_kind codex-marketplace; of_kind claude-plugin; of_kind claude-marketplace)"
 }
 
+# Shared with install-cleanup.sh; exit 0 when one github.com account works. gh auth status exits 1 when any stored
+# account's token is invalid, so its per-account lines are read: gh prints "Logged in to" for each one that works.
+gh_logged_in() {
+  local status
+  status=$(gh auth status --hostname github.com 2>&1)
+  grep -qF 'Logged in to ' <<<"$status"
+}
+
 logins() {
   local client
   step logins
@@ -437,8 +445,8 @@ logins() {
     need "$client"
     case $client in
       gh)
-        if gh auth status </dev/null >/dev/null 2>&1; then gh auth logout --hostname github.com <&3 >&3 2>&3 || true; fi
-        ! gh auth status </dev/null >/dev/null 2>&1 || die "gh is still logged in"
+        if gh_logged_in </dev/null >/dev/null 2>&1; then gh auth logout --hostname github.com <&3 >&3 2>&3 || true; fi
+        ! gh_logged_in </dev/null >/dev/null 2>&1 || die "gh is still logged in"
         ;;
       claude)
         if claude auth status </dev/null >/dev/null 2>&1; then claude auth logout <&3 >&3 2>&3 || true; fi

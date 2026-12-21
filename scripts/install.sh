@@ -1091,10 +1091,18 @@ apps() {
   fi
 }
 
+# Shared with install-cleanup.sh; exit 0 when one github.com account works. gh auth status exits 1 when any stored
+# account's token is invalid, so its per-account lines are read: gh prints "Logged in to" for each one that works.
+gh_logged_in() {
+  local status
+  status=$(gh auth status --hostname github.com 2>&1)
+  grep -qF 'Logged in to ' <<<"$status"
+}
+
 # Exit 0 when client $1 (gh or codex) has a saved login.
 login_status() {
   case $1 in
-    gh) gh auth status ;;
+    gh) gh_logged_in ;;
     codex) codex login status ;;
   esac </dev/null >/dev/null 2>&1
 }
