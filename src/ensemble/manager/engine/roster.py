@@ -207,8 +207,8 @@ class Roster:
         except OSError as error:
             raise RosterError(str(error)) from error
 
-    def _ledger(self) -> dict[str, Any]:
-        """roster.json with its entries unchecked."""
+    def _read(self, *, strict: bool = False) -> dict[str, Any]:
+        """roster.json; an invalid entry is named on stderr and skipped, strict: refused."""
         raw = read_regular(self.path, limit=ROSTER_MAX + 1)
         if raw is None:
             if os.path.lexists(self.path):
@@ -251,11 +251,6 @@ class Roster:
                 raise ValueError("entries: want an object")
         except (ValueError, TypeError, RecursionError) as error:
             raise RosterError(f"{self.path}: {error}") from error
-        return data
-
-    def _read(self) -> dict[str, Any]:
-        """The ledger without its invalid entries, each named on stderr."""
-        data = self._ledger()
         entries = {}
         for name, value in data["entries"].items():
             try:
@@ -264,6 +259,8 @@ class Roster:
                     raise ValueError("entry: want an object")
                 _entry(value)
             except (ValueError, TypeError, RecursionError, RosterError) as error:
+                if strict:
+                    raise RosterError(f"{self.path}: entry {name!r}: {error}") from error
                 print(f"manager: roster.json: entry {name!r}: {error}; skipped", file=sys.stderr)
             else:
                 entries[name] = value
@@ -434,17 +431,16 @@ class Roster:
             with self._exclusive():
                 holder, refusal = None, None
                 try:
-                    data = self._ledger()
+                    data = self._read(strict=True)
                 except RosterError as error:
                     refusal = f"{error}; --force deletes it anyway"
                 else:
                     holder = data["holder"]
                     if data["entries"]:
-                        names = ", ".join(printable(entry) for entry in sorted(data["entries"]))
                         refusal = (
-                            f"{self.directory}: has entries {names}; close each with"
-                            f" ensemble-crew close --manager {name} <entry>; --force drops them"
-                            " and closes no work"
+                            f"{self.directory}: has entries {', '.join(sorted(data['entries']))};"
+                            f" close each with ensemble-crew close --manager {name} <entry>;"
+                            " --force drops them and closes no work"
                         )
                 if self._active_holder():
                     raise Held(
