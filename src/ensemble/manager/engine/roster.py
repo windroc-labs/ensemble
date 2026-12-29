@@ -154,7 +154,7 @@ class Roster:
                 os.mkdir(path, 0o700)
 
     @contextlib.contextmanager
-    def _exclusive(self) -> Generator[None]:
+    def exclusive(self) -> Generator[None]:
         """Hold the existing directory's roster.lock, unless a deletion took it meanwhile."""
         lock = os.path.join(self.directory, "roster.lock")
         fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK, 0o600)
@@ -181,7 +181,7 @@ class Roster:
             elif not os.path.lexists(self.directory):
                 yield self._read()
                 return
-            with self._exclusive():
+            with self.exclusive():
                 data = self._read()
                 with file_lock(self._events.path):
                     self._events.recover(data["gen"])
@@ -431,7 +431,7 @@ class Roster:
         parent, name = os.path.split(self.directory)
         removed = os.path.join(parent, f".deleted-{uuid4()}")
         try:
-            with self._exclusive():
+            with self.exclusive():
                 holder, refusal = None, None
                 try:
                     data = self._read(strict=True)

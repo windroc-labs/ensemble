@@ -69,7 +69,8 @@ def read_record(path: str) -> SessionRecord | None:
 
 
 def write_record(directory: str, record: SessionRecord) -> None:
-    save(os.path.join(directory, RECORD), json.dumps(asdict(record)) + "\n")
+    with Roster(directory).exclusive():
+        save(os.path.join(directory, RECORD), json.dumps(asdict(record)) + "\n")
 
 
 def _started(pid: int) -> float | None:

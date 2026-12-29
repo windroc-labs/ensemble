@@ -240,7 +240,7 @@ def resume() -> int:
     record, argv = managers.resume_target(roster.directory)
     os.chdir(record.cwd)
     # exec keeps this pid: the record names the client from its start, not only from its first turn
-    with contextlib.suppress(OSError):
+    with contextlib.suppress(OSError, RosterError):
         managers.write_record(roster.directory, replace(record, pid=os.getpid()))
     os.execvp(argv[0], argv)
 
