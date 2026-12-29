@@ -200,6 +200,7 @@ Use `codex --no-daemon` or `opencode` instead of `claude` if that is your client
 
 Describe the work and desired deliverable. The manager coordinates workers and role runs through Crew.
 To come back to `work` later, run `ensemble resume` in a terminal and pick it: you return to its session and conversation.
+Once you no longer need it, exit its client and shell, then run `ensemble delete work` to remove it from `ensemble list`.
 If you keep your own guidelines for the manager in a file, name it once in `~/.ensemble/config.local.toml` (an absolute or `~` path):
 
 ```toml

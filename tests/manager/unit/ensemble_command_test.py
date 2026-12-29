@@ -1,4 +1,4 @@
-"""ensemble's manager side: hold, list and resume, and the recovery text crew points at."""
+"""ensemble's manager side: hold, list, resume and delete, and the recovery text crew points at."""
 
 import contextlib
 import fcntl
@@ -570,6 +570,95 @@ class MenuTest(ListCase):
             result, stdout, shown = self.menu(b"2\r")
         self.assertEqual((result, stdout), (0, "open demo\n"))
         self.assertIn(SelectTest.PROMPT.format(3), shown)
+
+
+class DeleteTest(ListCase):
+    def delete(self, *argv, kill=_dead):
+        with (
+            mock.patch("os.kill", side_effect=kill),
+            mock.patch("subprocess.run", return_value=CompletedProcess((), 0, "", "")),
+        ):
+            return self.invoke("delete", *argv)
+
+    def assert_refused(self, reason, *argv, kill=_dead):
+        result, stdout, stderr = self.delete(*argv, kill=kill)
+        self.assertEqual((result, stdout), (1, ""))
+        self.assertIn(reason, stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "demo", "keep")))
+
+    def demo(self, *entries) -> Roster:
+        roster = self.manager("demo", *entries)
+        Path(self.root, "demo", "keep").touch()
+        return roster
+
+    def test_a_deleted_manager_is_no_longer_listed_and_leaves_nothing(self):
+        self.manager("other")
+        with self.demo().hold("demo"):
+            pass
+        self.session("demo")
+        self.assertEqual(self.delete("demo"), (0, "deleted demo\n", ""))
+        self.assertEqual(self.invoke("list"), (0, "other\tnot-held\t-\t-\n  -\n", ""))
+        self.assertEqual(os.listdir(self.root), ["other"])
+
+    def test_a_deleted_name_starts_afresh(self):
+        self.demo()
+        self.session("demo")
+        self.delete("demo")
+        with self.manager("demo").hold("demo"):
+            self.assertEqual(self.invoke("list")[1], "demo\thold-only\t-\t-\n  -\n")
+
+    def test_a_name_that_is_no_manager_exits_2_and_changes_nothing(self):
+        outside = Path(self.home, "outside")
+        outside.mkdir()
+        self.manager("demo")
+        Path(self.root, "link").symlink_to(outside)
+        Path(self.root, "file").touch()
+        before = sorted(Path(self.home).rglob("*"))
+        for name in ("absent", "link", "file", "../managers", ".", "", "a\x1bb"):
+            with self.subTest(name=name):
+                result, stdout, stderr = self.delete("--force", name)
+                shown = name.replace("\x1b", "")
+                self.assertEqual(
+                    (result, stdout, stderr), (2, "", f"ensemble: no manager {shown}\n")
+                )
+                self.assertEqual(sorted(Path(self.home).rglob("*")), before)
+
+    def test_a_held_manager_is_kept_even_with_force(self):
+        with self.demo().hold("work"):
+            for flags in ((), ("--force",)):
+                with self.subTest(flags=flags):
+                    self.assert_refused("held by work", *flags, "demo")
+
+    def test_a_client_running_without_a_holder_keeps_its_manager_even_with_force(self):
+        self.demo()
+        self.session("demo")
+        for flags in ((), ("--force",)):
+            with self.subTest(flags=flags):
+                self.assert_refused("its client 4101 still runs", *flags, "demo", kill=None)
+
+    def test_a_manager_with_workers_is_deleted_only_with_force(self):
+        self.demo(("w1", "worker", State.LIVE), ("r1", "role", State.GONE))
+        self.assert_refused("r1, w1", "demo")
+        self.assertEqual(self.delete("--force", "demo")[0], 0)
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_an_unreadable_roster_or_record_is_deleted_only_with_force(self):
+        for file in ("roster.json", "session.json"):
+            with self.subTest(file=file):
+                self.demo()
+                path = Path(self.root, "demo", file)
+                path.write_text("{")
+                self.assert_refused(str(path), "demo")
+                self.assertEqual(self.delete("--force", "demo")[0], 0)
+                self.assertEqual(os.listdir(self.root), [])
+
+    def test_an_agent_session_deletes_nothing(self):
+        self.demo()
+        with mock.patch.dict(os.environ, {"ENSEMBLE_AGENT_SESSION": "1"}):
+            result, _, stderr = self.delete("demo")
+        self.assertEqual(result, 2)
+        self.assertIn("refused inside an agent session", stderr)
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "demo")))
 
 
 class ResumeTest(EnsembleCommandCase):

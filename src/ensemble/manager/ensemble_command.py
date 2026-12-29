@@ -1,6 +1,6 @@
 """The manager side of skills/manage/scripts/ensemble, whose --help is its usage: hold a manager's
-place while a command runs, list every manager, resume a held manager's recorded client, and
-select a manager to open.
+place while a command runs, list every manager, resume a held manager's recorded client, select a
+manager to open, and delete one.
 """
 
 import argparse
@@ -245,6 +245,12 @@ def resume() -> int:
     os.execvp(argv[0], argv)
 
 
+def delete(name: str, *, force: bool) -> int:
+    managers.delete(name, force=force)
+    print(f"deleted {name}")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ensemble", description="The manager side of ensemble; usage: ensemble --help."
@@ -255,6 +261,9 @@ def _parser() -> argparse.ArgumentParser:
     holding.add_argument("name", metavar="NAME")
     subs.add_parser("list")
     subs.add_parser("resume").add_argument("--select", action="store_true")
+    deleting = subs.add_parser("delete")
+    deleting.add_argument("--force", action="store_true")
+    deleting.add_argument("name", metavar="NAME")
     return parser
 
 
@@ -283,6 +292,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return hold(args.name, command, force=args.force)
         if args.verb == "list" or selecting:
             return listing(select=selecting)
+        if args.verb == "delete":
+            return delete(args.name, force=args.force)
         return resume()
     except ValueError as error:
         _report(error)

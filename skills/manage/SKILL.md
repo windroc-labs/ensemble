@@ -94,6 +94,7 @@ In tmux, with a tmux client showing your session, the panes you launch form a gr
 - A session killed by hand keeps its entry, `gone`: close an entry's sessions with `ensemble-crew close <name>`.
 - Forget: `ensemble-crew close <name> --forget` drops an entry whose work is confirmed gone; `--force` drops it without asking its command (its work may live on).
 - Release, to hand over or once nothing is left: stop your own listener, then `ensemble-crew release`. The successor starts a new holder, then attaches (Start).
+- Delete a manager: `ensemble delete <name>` removes an unheld manager without entries from `ensemble list` for good; only when the user names it. `--force` also drops its entries, whose work may live on: only the user runs it.
 - Never `/clear` a worker or role run, nor `/new` a Codex one: the new session id breaks `read --reply`, `restart` and resume. For a fresh context, close it and launch another.
 
 ## Recover

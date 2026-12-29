@@ -639,6 +639,58 @@ class RosterTest(RosterCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(self.roster.entries()["x"].note, "after")
 
+    def test_a_caller_waiting_while_the_manager_is_deleted_fails_and_recreates_nothing(self):
+        self.live()
+        errors = []
+
+        def wait():
+            try:
+                with Roster(self.directory).hold("late"):
+                    pass
+            except RosterError as error:
+                errors.append(str(error))
+
+        thread = threading.Thread(target=wait)
+        rename = os.rename
+
+        def renamed(source, target):
+            thread.start()
+            time.sleep(0.05)
+            self.assertTrue(thread.is_alive())
+            rename(source, target)
+
+        with mock.patch("os.rename", side_effect=renamed):
+            self.roster.delete(force=True)
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(os.listdir(os.path.dirname(self.directory)), [])
+
+    def test_a_caller_that_waited_on_a_deleted_managers_lock_leaves_its_successor_alone(self):
+        self.live()
+        lock = os.path.join(self.directory, "roster.lock")
+        fd = os.open(lock, os.O_RDWR)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        errors = []
+
+        def wait():
+            try:
+                self.roster.note("x", "late")
+            except RosterError as error:
+                errors.append(str(error))
+
+        thread = threading.Thread(target=wait)
+        thread.start()
+        time.sleep(0.05)
+        os.rename(self.directory, self.directory + "-gone")
+        Roster(self.directory).begin(Spec("x", ("fake",), "new"), sid=self.record.sid)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [f"{lock}: its manager was deleted meanwhile"])
+        self.assertEqual(self.roster.entries()["x"].note, "new")
+
     def test_busy_roster_lock_times_out_without_changing_ledger(self):
         self.live()
         before = Path(self.roster.path).read_bytes()

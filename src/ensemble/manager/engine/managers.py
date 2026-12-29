@@ -143,6 +143,23 @@ def managers(root: str) -> list[Manager | Unreadable]:
     return [read(os.path.join(root, name)) for name in names]
 
 
+def delete(name: str, *, force: bool) -> None:
+    """ValueError: no such manager; force: Roster.delete's."""
+    missing = f"no manager {printable(name)}"
+    chosen = roster(name, missing)
+    if os.path.islink(chosen.directory) or not os.path.isdir(chosen.directory):
+        raise ValueError(missing)
+    try:
+        record = read_record(os.path.join(chosen.directory, RECORD))
+    except ValueError as error:
+        if not force:
+            raise RosterError(f"{error}; --force deletes it anyway") from None
+        record = None
+    if record is not None and running(chosen.directory, record):
+        raise RosterError(f"its client {record.pid} still runs; exit it first")
+    chosen.delete(force=force)
+
+
 def plan(manager: Manager | Unreadable, *, live: bool) -> Plan | Refused:
     """live: whether its session record's client process runs."""
     if isinstance(manager, Unreadable):

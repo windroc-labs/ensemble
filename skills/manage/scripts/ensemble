@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # A manager's place. ensemble <name> opens tmux session <name>, whose shell holds manager <name>'s
-# place while it lives (this script's <name> -- form); start the client there. The holding, listing
-# and resuming run in this plugin's ensemble.manager.ensemble_command, so no manager can be named
-# list or resume here. Outside a held shell, on a terminal, resume opens the selected manager: attach
-# to its session, resume its recorded client under its hold (ensemble resume typed into the hold's
-# idle shell, or as a new hold's command), or ensemble <name>.
+# place while it lives (this script's <name> -- form); start the client there. The holding, listing,
+# resuming and deleting run in this plugin's ensemble.manager.ensemble_command, so no manager can be
+# named list, resume or delete here. Outside a held shell, on a terminal, resume opens the selected
+# manager: attach to its session, resume its recorded client under its hold (ensemble resume typed
+# into the hold's idle shell, or as a new hold's command), or ensemble <name>.
 # --install (re)writes ~/.ensemble/bin's launchers and selects this plugin for every command.
 usage() {
   printf '%s\n' \
     'usage: ensemble <name> | ensemble [--force] <name> -- <command> [<arg> ...]' \
-    '       ensemble list | ensemble resume | ensemble --install | ensemble -h | ensemble --help' \
-    '<name>: letters, digits, _ and -; must not start with -; not list or resume' \
+    '       ensemble list | ensemble resume | ensemble delete [--force] <name>' \
+    '       ensemble --install | ensemble -h | ensemble --help' \
+    '<name>: letters, digits, _ and -; must not start with -; not list, resume or delete' \
     'ensemble <name>      open tmux session <name>, whose shell holds manager <name>'"'"'s place' \
     '                     while it lives; start the client there' \
     'ensemble <name> -- <command>' \
@@ -20,6 +21,12 @@ usage() {
     'ensemble list        print every manager' \
     'ensemble resume      in a held shell, resume the manager'"'"'s recorded client; elsewhere, on a' \
     '                     terminal, select a manager to attach or resume; exit 2 otherwise' \
+    'ensemble delete <name>' \
+    '                     delete ~/.ensemble/managers/<name>, so list no longer prints it; its' \
+    '                     client keeps its own conversation. Refused while <name> is held, its' \
+    '                     client runs or it has entries (ensemble-crew close them first)' \
+    '  --force            delete it with its entries, whose work may live on, or when its files' \
+    '                     are unreadable; never while it is held or its client runs' \
     'examples:' \
     '  ensemble demo -- <client> [<arg> ...]        start a client holding demo, outside tmux too' \
     '  ensemble --force demo -- <client resume command>' \
@@ -42,10 +49,10 @@ done
 force=
 case ${1:-} in
 --install | resume) [ $# -eq 1 ] || usage_error ;;
-list) ;;
+list | delete) ;;
 *)
   [ "${1:-}" = --force ] && { force=--force; shift; }
-  case ${1:-} in -* | list | resume) usage_error ;; esac
+  case ${1:-} in -* | list | resume | delete) usage_error ;; esac
   valid_name "${1:-}" || usage_error
   if [ $# -eq 1 ]; then
     [ -z "$force" ] || usage_error
@@ -82,14 +89,13 @@ require_side() {
 # openable NAME: refuse a manager the <name> form cannot hold, such as one an older ensemble
 # named resume; its new session's shell would exit at once.
 openable() {
-  case $1 in -* | list | resume) ;; *) valid_name "$1" && return ;; esac
+  case $1 in -* | list | resume | delete) ;; *) valid_name "$1" && return ;; esac
   echo "ensemble: manager $1 cannot be opened by ensemble; nothing opened" >&2
   exit 1
 }
-if [ "$1" = list ]; then
+if [ "$1" = list ] || [ "$1" = delete ]; then
   require_side
-  shift
-  exec "${manager[@]}" list "$@"
+  exec "${manager[@]}" "$@"
 fi
 if [ $# -gt 1 ]; then
   require_side

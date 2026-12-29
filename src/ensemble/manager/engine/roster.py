@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -153,18 +154,33 @@ class Roster:
                 os.mkdir(path, 0o700)
 
     @contextlib.contextmanager
+    def _exclusive(self) -> Iterator[None]:
+        """Hold the existing directory's roster.lock, unless a deletion took it meanwhile."""
+        lock = os.path.join(self.directory, "roster.lock")
+        fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK, 0o600)
+        try:
+            opened = os.fstat(fd)
+            if not stat.S_ISREG(opened.st_mode):
+                raise RosterError(f"{lock}: not a regular file")
+            _flock(fd, fcntl.LOCK_EX, lock)
+            try:
+                same = os.path.samestat(opened, os.stat(lock))
+            except FileNotFoundError:
+                same = False
+            if not same:
+                raise RosterError(f"{lock}: its manager was deleted meanwhile")
+            yield
+        finally:
+            os.close(fd)
+
+    @contextlib.contextmanager
     def _locked(self, *, create: bool = False) -> Iterator[dict]:
         try:
             if not create and not os.path.lexists(self.directory):
                 yield self._read()
                 return
             self._ensure()
-            lock = os.path.join(self.directory, "roster.lock")
-            fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK, 0o600)
-            try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise RosterError(f"{lock}: not a regular file")
-                _flock(fd, fcntl.LOCK_EX, lock)
+            with self._exclusive():
                 data = self._read()
                 with file_lock(self._events.path):
                     self._events.recover(data["gen"])
@@ -188,8 +204,6 @@ class Roster:
                         self._events.recover(data["gen"])
                         if maintain:
                             self._cleanup_receipts(data)
-            finally:
-                os.close(fd)
         except OSError as error:
             raise RosterError(str(error)) from error
 
@@ -403,6 +417,34 @@ class Roster:
                 data["holder"] = None
             finally:
                 os.close(fd)
+
+    def delete(self, *, force: bool) -> None:
+        """Remove the manager's directory unless a holder is active; force drops its entries or an
+        unreadable roster.json too. The rename unlists it in one step and frees its name.
+        """
+        parent, name = os.path.split(self.directory)
+        removed = os.path.join(parent, f".deleted-{uuid4()}")
+        try:
+            with self._exclusive():
+                holder, entries = self._snapshot_entries()
+                if self._active_holder():
+                    raise Held(
+                        f"{self.directory}: held by {_label(holder)};"
+                        " exit its client and held shell first"
+                    )
+                if not force:
+                    if isinstance(entries, Unread):
+                        raise RosterError(f"{entries.error}; --force deletes it anyway")
+                    if entries:
+                        raise RosterError(
+                            f"{self.directory}: has entries {', '.join(sorted(entries))}; close"
+                            f" each with ensemble-crew close --manager {name} <entry>; --force"
+                            " drops them and closes no work"
+                        )
+                os.rename(self.directory, removed)
+            shutil.rmtree(removed)
+        except OSError as error:
+            raise RosterError(str(error)) from error
 
     def entries(self) -> dict[str, Entry]:
         with self._locked() as data:
