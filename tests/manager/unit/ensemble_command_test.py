@@ -642,6 +642,15 @@ class DeleteTest(ListCase):
         self.assertEqual(self.delete("--force", "demo")[0], 0)
         self.assertEqual(os.listdir(self.root), [])
 
+    def test_an_entry_list_skips_as_invalid_still_needs_force(self):
+        roster = self.demo(("w1", "worker", State.LIVE))
+        data = json.loads(Path(roster.path).read_text())
+        data["entries"] = {"w\x1b1": {"record": "invalid"}}
+        Path(roster.path).write_text(json.dumps(data))
+        self.assert_refused("has entries w1;", "demo")
+        self.assertEqual(self.delete("--force", "demo")[0], 0)
+        self.assertEqual(os.listdir(self.root), [])
+
     def test_an_unreadable_roster_or_record_is_deleted_only_with_force(self):
         for file in ("roster.json", "session.json"):
             with self.subTest(file=file):
