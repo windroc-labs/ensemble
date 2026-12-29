@@ -645,9 +645,13 @@ class DeleteTest(ListCase):
     def test_an_entry_list_skips_as_invalid_still_needs_force(self):
         roster = self.demo(("w1", "worker", State.LIVE))
         data = json.loads(Path(roster.path).read_text())
-        data["entries"]["w1"] = {"record": "invalid"}
+        data["entries"] |= {"w2": {"record": "invalid"}, "w3": None}
         Path(roster.path).write_text(json.dumps(data))
-        self.assert_refused(f"{roster.path}: entry 'w1': entry: invalid fields; --force", "demo")
+        self.assert_refused(
+            f"{roster.path}: entry 'w2': entry: invalid fields; entry 'w3': entry: want an object;"
+            " delete --force drops every entry and closes no work\n",
+            "demo",
+        )
         self.assertEqual(self.delete("--force", "demo")[0], 0)
         self.assertEqual(os.listdir(self.root), [])
 

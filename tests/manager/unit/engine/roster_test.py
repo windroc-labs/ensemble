@@ -639,9 +639,39 @@ class RosterTest(RosterCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(self.roster.entries()["x"].note, "after")
 
+    def lock_reached(self) -> threading.Event:
+        """Set once another thread has opened roster.lock and is about to wait for it."""
+        reached, caller, flock = threading.Event(), threading.current_thread(), fcntl.flock
+
+        def signalled(fd, operation):
+            if threading.current_thread() is not caller:
+                reached.set()
+            return flock(fd, operation)
+
+        self.enterContext(mock.patch("fcntl.flock", signalled))
+        return reached
+
+    def test_a_read_racing_the_deletion_recreates_nothing(self):
+        self.live()
+        lexists = os.path.lexists
+
+        def deleted_once_seen(path):
+            found = lexists(path)
+            if path == self.directory and found:
+                os.rename(self.directory, self.directory + "-gone")
+            return found
+
+        with (
+            mock.patch("os.path.lexists", side_effect=deleted_once_seen),
+            self.assertRaisesRegex(RosterError, "roster.lock"),
+        ):
+            self.roster.note("x", "late")
+        self.assertFalse(lexists(self.directory))
+
     def test_a_caller_waiting_while_the_manager_is_deleted_fails_and_recreates_nothing(self):
         self.live()
         errors = []
+        reached = self.lock_reached()
 
         def wait():
             try:
@@ -655,13 +685,12 @@ class RosterTest(RosterCase):
 
         def renamed(source, target):
             thread.start()
-            time.sleep(0.05)
-            self.assertTrue(thread.is_alive())
+            self.assertTrue(reached.wait(30))
             rename(source, target)
 
         with mock.patch("os.rename", side_effect=renamed):
             self.roster.delete(force=True)
-        thread.join(5)
+        thread.join(30)
         self.assertFalse(thread.is_alive())
         self.assertEqual(len(errors), 1)
         self.assertEqual(os.listdir(os.path.dirname(self.directory)), [])
@@ -680,13 +709,14 @@ class RosterTest(RosterCase):
             except RosterError as error:
                 errors.append(str(error))
 
+        reached = self.lock_reached()
         thread = threading.Thread(target=wait)
         thread.start()
-        time.sleep(0.05)
+        self.assertTrue(reached.wait(30))
         os.rename(self.directory, self.directory + "-gone")
         Roster(self.directory).begin(Spec("x", ("fake",), "new"), sid=self.record.sid)
         fcntl.flock(fd, fcntl.LOCK_UN)
-        thread.join(5)
+        thread.join(30)
         self.assertFalse(thread.is_alive())
         self.assertEqual(errors, [f"{lock}: its manager was deleted meanwhile"])
         self.assertEqual(self.roster.entries()["x"].note, "new")

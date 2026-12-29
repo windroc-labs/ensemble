@@ -7,7 +7,7 @@ client keeps its own conversation. It refuses a manager that is held, whose clie
 exit the client and its held shell, and close each entry with `ensemble-crew close --manager <name> <entry>`.
 `--force` deletes a manager with its entries, whose work may live on, or one whose files are unreadable.
 
-A manager named `delete` can no longer be opened or held: attach to its session with `tmux attach -t =delete`, or
+A manager named `delete` can no longer be opened or held: attach to its session with `tmux attach -t '=delete'`, or
 start it under another name. `ensemble delete delete` deletes it.
 
 ## Broker protocol 45: network slow factor

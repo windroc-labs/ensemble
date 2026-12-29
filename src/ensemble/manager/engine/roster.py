@@ -176,10 +176,11 @@ class Roster:
     @contextlib.contextmanager
     def _locked(self, *, create: bool = False) -> Iterator[dict]:
         try:
-            if not create and not os.path.lexists(self.directory):
+            if create:
+                self._ensure()
+            elif not os.path.lexists(self.directory):
                 yield self._read()
                 return
-            self._ensure()
             with self._exclusive():
                 data = self._read()
                 with file_lock(self._events.path):
@@ -251,7 +252,7 @@ class Roster:
                 raise ValueError("entries: want an object")
         except (ValueError, TypeError, RecursionError) as error:
             raise RosterError(f"{self.path}: {error}") from error
-        entries = {}
+        entries, faults = {}, list[str]()
         for name, value in data["entries"].items():
             try:
                 _name(name)
@@ -259,11 +260,13 @@ class Roster:
                     raise ValueError("entry: want an object")
                 _entry(value)
             except (ValueError, TypeError, RecursionError, RosterError) as error:
-                if strict:
-                    raise RosterError(f"{self.path}: entry {name!r}: {error}") from error
-                print(f"manager: roster.json: entry {name!r}: {error}; skipped", file=sys.stderr)
+                faults.append(f"entry {name!r}: {error}")
             else:
                 entries[name] = value
+        if strict and faults:
+            raise RosterError(f"{self.path}: {'; '.join(faults)}")
+        for fault in faults:
+            print(f"manager: roster.json: {fault}; skipped", file=sys.stderr)
         return {**data, "entries": entries}
 
     def _open_holder(self) -> int:
@@ -433,7 +436,7 @@ class Roster:
                 try:
                     data = self._read(strict=True)
                 except RosterError as error:
-                    refusal = f"{error}; --force deletes it anyway"
+                    refusal = f"{error}; delete --force drops every entry and closes no work"
                 else:
                     holder = data["holder"]
                     if data["entries"]:
