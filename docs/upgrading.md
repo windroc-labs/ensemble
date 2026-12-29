@@ -1,5 +1,15 @@
 # Upgrading
 
+## ensemble delete removes a manager
+
+`ensemble delete <name>` deletes `~/.ensemble/managers/<name>/`, so `ensemble list` no longer prints that manager. The
+client keeps its own conversation. It refuses a manager that is held, whose client still runs or that has entries:
+exit the client and its held shell, and close each entry with `ensemble-crew close --manager <name> <entry>`.
+`--force` deletes a manager with its entries, whose work may live on, or one whose files are unreadable.
+
+A manager named `delete` can no longer be opened or held: attach to its session with `tmux attach -t '=delete'`, or
+start it under another name. `ensemble delete delete` deletes it.
+
 ## Broker protocol 45: network slow factor
 
 Upgrade the plugin and broker together with `scripts/install.sh --docker`: a broker and a session of different
@@ -454,7 +464,7 @@ scrollback, and from then on its pane attaches directly.
 `ensemble resume`, on a terminal outside a held shell, asks which manager to open (the up and down arrow keys step
 through the managers, or type a number or name; Enter opens it, Enter on an empty line or Ctrl-C cancels), and attaches
 to its session or resumes its recorded conversation under its hold. A manager named `list` cannot be opened that way:
-attach to its session with `tmux attach -t =list`, or start it under another name.
+attach to its session with `tmux attach -t '=list'`, or start it under another name.
 
 ## ctmux is now ensemble
 

@@ -15,7 +15,7 @@ from ensemble.utils import Record, Status
 from tests.manager import fake_session
 from tests.manager.case import child_env, with_ctl
 from tests.manager.cli_case import InstalledCrewCase
-from tests.manager.roster_case import mark
+from tests.manager.roster_case import mark, new_events
 from tests.utils.fakes import ctl
 
 
@@ -266,7 +266,7 @@ class Commands(InstalledCrewCase):
 
     def test_plain_shell_background_reader_retains_completion_for_manual_handling(self):
         roster = Roster(self.directory)
-        Path(roster.events).write_text("12:00:00 worker done\n")
+        Path(new_events(roster)).write_text("12:00:00 worker done\n")
         output = Path(self.home, "reader.stdout")
         reader = shlex.join(
             (self.crew_bin, "next-event", "--manager", "mgr", "--after", "0", "--gen", "0")

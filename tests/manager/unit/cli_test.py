@@ -21,7 +21,7 @@ from ensemble.manager.engine.pr import VIEW_FIELDS
 from ensemble.utils import Record, append_line
 from tests.manager.case import HERE, Case, own, status
 from tests.manager.cli_case import CliCase
-from tests.manager.roster_case import mark
+from tests.manager.roster_case import mark, new_events
 from tests.manager.starters import answered, finished
 from tests.utils.cli_help import check_examples, help_text, parse_only
 from tests.utils.fakes import ctl
@@ -1101,7 +1101,7 @@ class NextEventContent(CliCase):
         return own(self.roster, record, name)
 
     def next_event(self, event, *extra):
-        Path(self.roster.events).write_text(f"{event}\n")
+        Path(new_events(self.roster)).write_text(f"{event}\n")
 
         def run(argv, **options):
             self.calls.append(tuple(argv))

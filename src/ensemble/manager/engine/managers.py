@@ -69,7 +69,8 @@ def read_record(path: str) -> SessionRecord | None:
 
 
 def write_record(directory: str, record: SessionRecord) -> None:
-    save(os.path.join(directory, RECORD), json.dumps(asdict(record)) + "\n")
+    with Roster(directory).exclusive():
+        save(os.path.join(directory, RECORD), json.dumps(asdict(record)) + "\n")
 
 
 def _started(pid: int) -> float | None:
@@ -141,6 +142,25 @@ def managers(root: str) -> list[Manager | Unreadable]:
     except FileNotFoundError:
         return []
     return [read(os.path.join(root, name)) for name in names]
+
+
+def delete(name: str, *, force: bool) -> None:
+    """ValueError: no such manager; force: Roster.delete's."""
+    missing = f"no manager {printable(name)}"
+    chosen = roster(name, missing)
+    if os.path.islink(chosen.directory) or not os.path.isdir(chosen.directory):
+        raise ValueError(missing)
+    try:
+        record = read_record(os.path.join(chosen.directory, RECORD))
+    except ValueError as error:
+        if not force:
+            raise RosterError(
+                f"{error}; delete --force drops every entry and closes no work"
+            ) from None
+        record = None
+    if record is not None and running(chosen.directory, record):
+        raise RosterError(f"its client {record.pid} still runs; exit it first")
+    chosen.delete(force=force)
 
 
 def plan(manager: Manager | Unreadable, *, live: bool) -> Plan | Refused:

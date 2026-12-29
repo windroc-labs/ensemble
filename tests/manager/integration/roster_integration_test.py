@@ -10,13 +10,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from tests.manager.case import child_env
-from tests.manager.roster_case import RosterCase
+from tests.manager.roster_case import RosterCase, new_events
 from tests.utils.sandbox import reap
 
 
 class RosterTest(RosterCase):
     def test_concurrent_distinct_process_writes_preserve_both_entries(self):
-        self.assertTrue(Path(self.roster.events).exists())
+        self.assertTrue(Path(new_events(self.roster)).exists())
         records = [
             replace(self.record, name=name, sessions=(name,), sid=str(uuid4()))
             for name in ("first", "second")

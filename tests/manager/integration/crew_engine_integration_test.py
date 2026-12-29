@@ -27,6 +27,7 @@ from ensemble.manager.engine.crew import (
 from ensemble.manager.engine.roster import LOCK_TIMEOUT, Roster
 from ensemble.manager.engine.types import Held, RosterError, Spec, Stale, State, StatusError
 from tests.manager.case import Case, own, status, with_ctl
+from tests.manager.roster_case import new_events
 from tests.manager.starters import answered
 from tests.utils.fakes import ctl
 
@@ -950,7 +951,7 @@ class CrewTest(Case):
             other.attach()
 
     def test_next_event_retains_every_line_until_explicit_ack(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         with open(path, "a", encoding="utf-8") as stream:
             stream.write("12:00:00 worker done\ndiagnostic\n")
         observed = []
@@ -973,7 +974,7 @@ class CrewTest(Case):
         self.assertEqual(self.roster.backlog(), (2, 0, ["12:00:01 worker blocked"]))
 
     def test_next_event_refuses_replacement_deletion_shrink_and_unsafe_file_while_waiting(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         replacement = os.path.join(self.home, "replacement")
         for action in ("replace", "delete", "shrink", "fifo"):
             with self.subTest(action=action):
@@ -1004,7 +1005,7 @@ class CrewTest(Case):
                 self.assertFalse(Path(self.roster.path).exists())
 
     def test_next_event_refuses_an_event_file_that_becomes_unreadable_while_waiting(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         with open(path, "w", encoding="utf-8") as stream:
             stream.write("diagnostic\n")
         waiting = []
@@ -1025,7 +1026,7 @@ class CrewTest(Case):
         self.assertFalse(Path(self.roster.path).exists())
 
     def test_attach_filters_diagnostics_but_next_event_reports_their_physical_line(self):
-        with open(self.roster.events, "a", encoding="utf-8") as stream:
+        with open(new_events(self.roster), "a", encoding="utf-8") as stream:
             stream.write("diagnostic\n12:00:00 worker outcome done\ngarbage\n")
         with self.listed():
             table = self.crew.attach()

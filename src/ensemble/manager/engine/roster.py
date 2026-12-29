@@ -6,13 +6,14 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import asdict, replace
-from typing import BinaryIO
+from typing import Any, BinaryIO
 from uuid import UUID, uuid4
 
 from ensemble.manager.engine.events import Events
@@ -133,7 +134,7 @@ class Roster:
 
     @property
     def events(self) -> str:
-        with self._locked(create=True) as data:
+        with self._locked() as data:
             self._lease(data)
             self._events.ensure()
         return self._events.path
@@ -153,18 +154,34 @@ class Roster:
                 os.mkdir(path, 0o700)
 
     @contextlib.contextmanager
-    def _locked(self, *, create: bool = False) -> Iterator[dict]:
+    def exclusive(self) -> Generator[None]:
+        """Hold the existing directory's roster.lock, unless a deletion took it meanwhile."""
+        lock = os.path.join(self.directory, "roster.lock")
+        fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK, 0o600)
         try:
-            if not create and not os.path.lexists(self.directory):
+            opened = os.fstat(fd)
+            if not stat.S_ISREG(opened.st_mode):
+                raise RosterError(f"{lock}: not a regular file")
+            _flock(fd, fcntl.LOCK_EX, lock)
+            try:
+                same = os.path.samestat(opened, os.stat(lock))
+            except FileNotFoundError:
+                same = False
+            if not same:
+                raise RosterError(f"{lock}: its manager was deleted meanwhile")
+            yield
+        finally:
+            os.close(fd)
+
+    @contextlib.contextmanager
+    def _locked(self, *, create: bool = False) -> Generator[dict[str, Any]]:
+        try:
+            if create:
+                self._ensure()
+            elif not os.path.lexists(self.directory):
                 yield self._read()
                 return
-            self._ensure()
-            lock = os.path.join(self.directory, "roster.lock")
-            fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK, 0o600)
-            try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise RosterError(f"{lock}: not a regular file")
-                _flock(fd, fcntl.LOCK_EX, lock)
+            with self.exclusive():
                 data = self._read()
                 with file_lock(self._events.path):
                     self._events.recover(data["gen"])
@@ -188,12 +205,11 @@ class Roster:
                         self._events.recover(data["gen"])
                         if maintain:
                             self._cleanup_receipts(data)
-            finally:
-                os.close(fd)
         except OSError as error:
             raise RosterError(str(error)) from error
 
-    def _read(self) -> dict:
+    def _read(self, *, strict: bool = False) -> dict[str, Any]:
+        """roster.json; an invalid entry is named on stderr and skipped, strict: refused."""
         raw = read_regular(self.path, limit=ROSTER_MAX + 1)
         if raw is None:
             if os.path.lexists(self.path):
@@ -236,7 +252,7 @@ class Roster:
                 raise ValueError("entries: want an object")
         except (ValueError, TypeError, RecursionError) as error:
             raise RosterError(f"{self.path}: {error}") from error
-        entries = {}
+        entries, faults = {}, list[str]()
         for name, value in data["entries"].items():
             try:
                 _name(name)
@@ -244,9 +260,13 @@ class Roster:
                     raise ValueError("entry: want an object")
                 _entry(value)
             except (ValueError, TypeError, RecursionError, RosterError) as error:
-                print(f"manager: roster.json: entry {name!r}: {error}; skipped", file=sys.stderr)
+                faults.append(f"entry {name!r}: {error}")
             else:
                 entries[name] = value
+        if strict and faults:
+            raise RosterError(f"{self.path}: {'; '.join(faults)}")
+        for fault in faults:
+            print(f"manager: roster.json: {fault}; skipped", file=sys.stderr)
         return {**data, "entries": entries}
 
     def _open_holder(self) -> int:
@@ -404,6 +424,39 @@ class Roster:
             finally:
                 os.close(fd)
 
+    def delete(self, *, force: bool) -> None:
+        """Remove the manager's directory unless a holder is active; force drops its entries or an
+        unreadable roster.json too. The rename unlists it in one step and frees its name.
+        """
+        parent, name = os.path.split(self.directory)
+        removed = os.path.join(parent, f".deleted-{uuid4()}")
+        try:
+            with self.exclusive():
+                holder, refusal = None, None
+                try:
+                    data = self._read(strict=True)
+                except RosterError as error:
+                    refusal = f"{error}; delete --force drops every entry and closes no work"
+                else:
+                    holder = data["holder"]
+                    if data["entries"]:
+                        refusal = (
+                            f"{self.directory}: has entries {', '.join(sorted(data['entries']))};"
+                            f" close each with ensemble-crew close --manager {name} <entry>;"
+                            " --force drops them and closes no work"
+                        )
+                if self._active_holder():
+                    raise Held(
+                        f"{self.directory}: held by {_label(holder)};"
+                        " exit its client and held shell first"
+                    )
+                if refusal is not None and not force:
+                    raise RosterError(refusal)
+                os.rename(self.directory, removed)
+            shutil.rmtree(removed)
+        except OSError as error:
+            raise RosterError(str(error)) from error
+
     def entries(self) -> dict[str, Entry]:
         with self._locked() as data:
             return {name: _entry(value) for name, value in data["entries"].items()}
@@ -454,7 +507,7 @@ class Roster:
             or not intent.argv[0]
         ):
             raise RosterError("argv: want a nonempty command")
-        with self._locked(create=True) as data:
+        with self._locked(create=self._lease_token is None) as data:
             self._lease(data)
             if intent.name in data["entries"]:
                 raise RosterError(f"{intent.name}: already in roster")

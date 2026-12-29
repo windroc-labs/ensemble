@@ -128,7 +128,7 @@ The top layer: the manager session you talk to (`/ensemble:manage`) and its crew
 A manager's command executor. It owns a Roster, starts opaque argv and uses each Record's control and resume commands. In code: `src/ensemble/manager/engine/crew.py`; command entry: `src/ensemble/manager/cli.py`.
 
 **Roster**:
-A manager's ledger of launch intents and Records, entry states, holder lease and events cursor: `~/.ensemble/managers/<name>/roster.json`. It alone writes the ledger and manages event rotation. In code: `src/ensemble/manager/engine/roster.py` and `events.py`.
+A manager's ledger of launch intents and Records, entry states, holder lease and events cursor: `~/.ensemble/managers/<name>/roster.json`. It alone writes the ledger and manages event rotation. `ensemble delete <name>` removes the whole directory. In code: `src/ensemble/manager/engine/roster.py` and `events.py`.
 
 **Session record**:
 The client that last started, resumed, cleared or compacted as a manager: its kind, session id, process id (Codex: its TUI, not the app-server daemon running its hooks) and cwd, `~/.ensemble/managers/<name>/session.json`, replaced whole by the SessionStart hook, and by `ensemble resume` with its own process id just before it becomes the resumed client. `ensemble list` and `ensemble resume`'s selection read it beside the Roster, without a lease, and the selection resumes the selected manager from it. In code: `src/ensemble/manager/rearm.py` (writer), `src/ensemble/manager/engine/managers.py` (reader, and `ensemble resume`'s writer, `src/ensemble/manager/ensemble_command.py`); schema: `src/ensemble/manager/engine/session.schema.json`.

@@ -442,6 +442,11 @@ class ResumeTargetTest(RosterCase):
 
 
 class WriteRecordTest(RosterCase):
+    def test_writing_a_record_never_recreates_a_deleted_manager(self):
+        with self.assertRaises(FileNotFoundError):
+            write_record(self.directory, SessionRecord("kind-a", "s-1", LIVE, "/tmp"))
+        self.assertEqual(os.listdir(self.ensemble), [])
+
     def test_replaces_the_record_with_one_read_record_reads_back(self):
         with open(session_records.SCHEMA, encoding="utf-8") as f:
             validator = jsonschema.Draft202012Validator(json.load(f))
@@ -454,4 +459,4 @@ class WriteRecordTest(RosterCase):
                 write_record(self.directory, record)
                 self.assertEqual(read_record(str(path)), record)
                 validator.validate(json.loads(path.read_text(encoding="utf-8")))
-                self.assertEqual(os.listdir(self.directory), ["session.json"])
+                self.assertCountEqual(os.listdir(self.directory), ["roster.lock", "session.json"])

@@ -401,6 +401,7 @@ class FakeTmux(Case):
             ("--force", "s1"),
             ("--force", "resume", "--", "x"),
             ("--force", "list", "--", "x"),
+            ("--force", "delete", "--", "x"),
             ("--force", "--install"),
             ("s1", "--"),
         ):
@@ -481,6 +482,22 @@ class FakeTmux(Case):
             (0, "demo\tnot-held\t-\t-\n  -\n", ""),
         )
         self.assertFalse(os.path.exists(self.log))
+
+    def test_delete_unlists_a_manager_without_tmux(self):
+        for name in ("demo", "delete", "resume", "kept"):
+            os.makedirs(os.path.join(self.ensemble, "managers", name))
+        for args in (("demo",), ("--force", "delete"), ("resume",)):
+            with self.subTest(args=args):
+                process, out, err, calls = self.run_ensemble("delete", *args)
+                self.assertEqual(
+                    (process.returncode, out, err, calls), (0, f"deleted {args[-1]}\n", "", [])
+                )
+        self.assertEqual(os.listdir(os.path.join(self.ensemble, "managers")), ["kept"])
+        for args in ((), ("absent",), ("kept", "--", "x")):
+            with self.subTest(args=args):
+                process, out, _, calls = self.run_ensemble("delete", *args)
+                self.assertEqual((process.returncode, out, calls), (2, "", []))
+        self.assertEqual(os.listdir(os.path.join(self.ensemble, "managers")), ["kept"])
 
     def demo(self, **record) -> Roster:
         roster = Roster(os.path.join(self.ensemble, "managers", "demo"))
@@ -727,12 +744,18 @@ class FakeTmux(Case):
         )
 
     def test_a_manager_the_name_form_cannot_hold_is_not_opened(self):
-        os.makedirs(os.path.join(self.ensemble, "managers", "resume"))
-        result, err, calls = self.select()
-        self.assertEqual((result, calls), (1, []))
-        self.assertTrue(
-            err.endswith("ensemble: manager resume cannot be opened by ensemble; nothing opened\n")
-        )
+        for name in ("delete", "resume"):
+            directory = os.path.join(self.ensemble, "managers", name)
+            os.makedirs(directory)
+            with self.subTest(name=name):
+                result, err, calls = self.select()
+                self.assertEqual((result, calls), (1, []))
+                self.assertTrue(
+                    err.endswith(
+                        f"ensemble: manager {name} cannot be opened by ensemble; nothing opened\n"
+                    )
+                )
+            os.rmdir(directory)
 
     def test_a_script_path_needing_quotes_is_typed_single_quoted(self):
         script = os.path.join(plugin(os.path.join(self.home, "plug in")), ENSEMBLE[len(REPO) + 1 :])
