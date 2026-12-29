@@ -27,7 +27,7 @@ from ensemble.manager.engine.roster import LOCK_TIMEOUT
 from ensemble.manager.engine.types import RosterError, Spec, State
 from ensemble.utils import EVENTS_ENV, Record, save_reply
 from tests.manager.case import status
-from tests.manager.roster_case import RosterCase, mark
+from tests.manager.roster_case import RosterCase, mark, new_events
 from tests.manager.starters import answered, finished
 from tests.utils.jsonl import read_jsonl
 from tests.utils.process_fixtures import DEVNULL, PIPE, CompletedProcess, TimeoutExpired
@@ -37,7 +37,7 @@ ARGV = ("fake-ctl", "start", "x")
 
 class EventReading(RosterCase):
     def test_malformed_complete_line_fails_without_consuming_the_following_event(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         for invalid in ("", "diagnostic", "12:00 worker done", "not an event\r"):
             with self.subTest(invalid=invalid):
                 path.write_text(f"12:00:00 worker done\n{invalid}\n12:00:01 worker blocked\n")
@@ -49,7 +49,7 @@ class EventReading(RosterCase):
                 )
 
     def test_malformed_line_at_eof_fails_instead_of_waiting_for_another_event(self):
-        Path(self.roster.events).write_text("diagnostic\n")
+        Path(new_events(self.roster)).write_text("diagnostic\n")
         with (
             mock.patch("time.sleep", side_effect=TimeoutError("polled past malformed line")),
             self.assertRaisesRegex(RosterError, "invalid event at line 1"),
@@ -57,7 +57,7 @@ class EventReading(RosterCase):
             Crew(self.roster).next_event(after=0, gen=0)
 
     def test_partial_tail_is_not_consumed_and_completion_is_returned(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         path.write_text("12:00:00 worker do")
 
         def complete(_delay):

@@ -153,7 +153,9 @@ def delete(name: str, *, force: bool) -> None:
         record = read_record(os.path.join(chosen.directory, RECORD))
     except ValueError as error:
         if not force:
-            raise RosterError(f"{error}; --force deletes it anyway") from None
+            raise RosterError(
+                f"{error}; delete --force drops every entry and closes no work"
+            ) from None
         record = None
     if record is not None and running(chosen.directory, record):
         raise RosterError(f"its client {record.pid} still runs; exit it first")

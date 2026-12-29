@@ -19,6 +19,12 @@ def mark(roster: Roster, name: str, state: State) -> None:
         roster._mark(data, name, State(state))
 
 
+def new_events(roster: Roster) -> str:
+    """The path of roster's events file, its manager made first: reading events makes none."""
+    os.makedirs(roster.directory, mode=0o700, exist_ok=True)
+    return roster.events
+
+
 class RosterCase(Case):
     def setUp(self):
         self.enterContext(settle_at_once())

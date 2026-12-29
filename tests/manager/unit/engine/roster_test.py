@@ -28,7 +28,7 @@ from ensemble.manager.engine.types import (
 )
 from ensemble.utils import append_line
 from tests.manager.case import with_ctl
-from tests.manager.roster_case import RosterCase, mark
+from tests.manager.roster_case import RosterCase, mark, new_events
 
 
 class RosterTest(RosterCase):
@@ -67,15 +67,22 @@ class RosterTest(RosterCase):
 
     def test_missing_roster_with_stale_lease_does_not_create_directories(self):
         self.roster.bind(Lease(str(uuid4()), 1))
-        with self.assertRaises(Stale):
-            self.roster.check_lease()
+        for call in (self.roster.check_lease, self.begin):
+            with self.subTest(call=call), self.assertRaises(Stale):
+                call()
         self.assertEqual(os.listdir(self.ensemble), [])
 
-    def test_explicit_hold_and_events_can_create_missing_manager_directory(self):
+    def test_events_of_a_missing_manager_do_not_create_directories(self):
+        with self.assertRaises(RosterError):
+            _ = self.roster.events
+        self.assertEqual(os.listdir(self.ensemble), [])
+
+    def test_hold_and_an_unleased_begin_create_the_missing_manager_directory(self):
         with self.roster.hold("owner"):
             self.assertTrue(Path(self.directory).is_dir())
-        events_directory = str(Path(self.ensemble, "managers", "events"))
-        self.assertTrue(Path(Roster(events_directory).events).is_file())
+        begun = Roster(str(Path(self.ensemble, "managers", "begun")))
+        begun.begin(Spec("x", ("fake",)), sid=self.record.sid)
+        self.assertTrue(Path(begun.path).is_file())
 
     def test_begin_commit_preserves_record_and_note(self):
         self.begin(note="keep")
@@ -630,12 +637,13 @@ class RosterTest(RosterCase):
         fd = os.open(os.path.join(self.directory, "roster.lock"), os.O_RDWR)
         self.addCleanup(os.close, fd)
         fcntl.flock(fd, fcntl.LOCK_EX)
+        reached = self.lock_reached()
         thread = threading.Thread(target=lambda: self.roster.note("x", "after"))
         thread.start()
-        time.sleep(0.05)
+        self.assertTrue(reached.wait(30))
         self.assertTrue(thread.is_alive())
         fcntl.flock(fd, fcntl.LOCK_UN)
-        thread.join(5)
+        thread.join(30)
         self.assertFalse(thread.is_alive())
         self.assertEqual(self.roster.entries()["x"].note, "after")
 
@@ -745,7 +753,7 @@ class RosterTest(RosterCase):
         self.assertIsNone(self.roster.entries()["x"].note)
 
     def test_rotate_refuses_a_fifo_events_file(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         path.write_bytes(b"h" * (1 << 20) + b"\n12:00:00 x done\n")
         self.roster.advance(1, 0)
         ledger = Path(self.roster.path).read_bytes()
@@ -756,7 +764,7 @@ class RosterTest(RosterCase):
         self.assertEqual(Path(self.roster.path).read_bytes(), ledger)
 
     def test_failed_archive_rename_preserves_events_cursor_and_generation(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         data = b"h" * (1 << 20) + b"\n12:00:00 x done\n"
         path.write_bytes(data)
         self.roster.advance(1, 0)
@@ -778,7 +786,7 @@ class RosterTest(RosterCase):
         self.assertEqual((self.content()["cursor"], self.content()["gen"]), (1, 0))
 
     def test_created_and_rotated_events_file_mode_is_0600(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         path.write_bytes(b"h" * (1 << 20) + b"\n12:00:00 x done\n")
         self.roster.advance(1, 0)
@@ -787,7 +795,7 @@ class RosterTest(RosterCase):
         self.assertEqual(stat.S_IMODE(Path(str(path) + ".1").stat().st_mode), 0o600)
 
     def test_rotation_size_boundary_is_strict(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         path.write_bytes(b"h" * ((1 << 20) - 1) + b"\n")
         self.roster.advance(1, 0)
         ledger = Path(self.roster.path).read_bytes()
@@ -798,7 +806,7 @@ class RosterTest(RosterCase):
         self.assertEqual(self.roster.backlog(), (0, 1, ["12:00:00 x done"]))
 
     def test_rotation_consumed_byte_boundary_is_inclusive(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         half = (1 << 20) // 2
         path.write_bytes(b"h" * (half - 2) + b"\n" + b"u" * (half + 1) + b"\n")
         self.roster.advance(1, 0)
@@ -905,7 +913,7 @@ class RosterTest(RosterCase):
         self.assertEqual(Path(self.roster.path).read_bytes(), padded)
 
     def test_large_event_history_cursor_slices_across_read_blocks(self):
-        path = Path(self.roster.events)
+        path = Path(new_events(self.roster))
         lines = [f"12:00:00 worker done {index}" for index in range(20000)]
         path.write_text("\n".join(lines) + "\npartial")
         self.roster.advance(12345, 0)
@@ -918,12 +926,12 @@ class RosterTest(RosterCase):
         parent = Path(self.directory).parent
         parent.mkdir(parents=True)
         parent.chmod(0o755)
-        self.assertTrue(Path(self.roster.events).exists())
+        self.begin()
         self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o755)
         self.assertEqual(stat.S_IMODE(Path(self.directory).stat().st_mode), 0o700)
 
     def test_events_ignore_partial_line_and_advance_is_monotonic(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         append_line(path, "one\ntwo\npartial")
         self.assertEqual(self.roster.backlog(), (0, 0, ["one", "two"]))
         self.assertEqual(self.roster.next_event(0, 0), (1, "one"))
@@ -935,7 +943,7 @@ class RosterTest(RosterCase):
         self.assertEqual(self.roster.backlog(), (2, 0, ["partial complete"]))
 
     def test_bad_cursors_are_stale_and_rotation_retains_only_unacknowledged_events(self):
-        self.assertTrue(os.path.isfile(self.roster.events))
+        self.assertTrue(os.path.isfile(new_events(self.roster)))
         for after, gen in ((1, 0), (-1, 0), (0, 1)):
             with self.subTest(after=after, gen=gen), self.assertRaises(Stale):
                 self.roster.advance(after, gen)
@@ -957,14 +965,14 @@ class RosterTest(RosterCase):
         self.assertEqual(self.roster.backlog(), (0, 1, ["pending"]))
 
     def test_rotation_preserves_bytes_and_completes_partial_tail(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         append_line(path, b"h" * (1 << 20) + b"\ninvalid\xff partial")
         self.roster.advance(1, 0)
         self.assertTrue(self.roster.rotate_events())
         self.assertEqual(Path(path).read_bytes(), b"invalid\xff partial\n")
 
     def test_failed_rotation_refill_keeps_archive_and_rolls_back_generation(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         data = b"h" * (1 << 20) + b"\nunread\n"
         append_line(path, data)
         self.roster.advance(1, 0)
@@ -989,7 +997,7 @@ class RosterTest(RosterCase):
         self.assertIn("after 1", str(failure.exception))
 
     def test_ledger_publish_failure_after_rotation_restores_event_bytes_and_numbering(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         data = b"h" * (1 << 20) + b"\nunread\n"
         append_line(path, data)
         self.roster.advance(1, 0)
@@ -1018,14 +1026,14 @@ class RosterTest(RosterCase):
         self.assertEqual(self.roster.backlog(), (1, 0, ["unread"]))
 
     def test_next_event_requires_attach_when_rotation_due(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         append_line(path, "h" * (1 << 20) + "\nunread\n")
         self.roster.advance(1, 0)
         with self.assertRaisesRegex(Stale, "rotation due"):
             self.roster.next_event(1, 0)
 
     def test_rotation_copies_append_to_inflight_descriptor_and_new_path(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         append_line(path, "h" * (1 << 20) + "\nold\n")
         self.roster.advance(1, 0)
         fd = os.open(path, os.O_WRONLY | os.O_APPEND)
@@ -1045,7 +1053,7 @@ class RosterTest(RosterCase):
         self.assertCountEqual(self.roster.backlog()[2], ["old", "inflight", "new"])
 
     def test_an_events_fifo_is_refused(self):
-        path = self.roster.events
+        path = new_events(self.roster)
         Path(path).unlink()
         os.mkfifo(path)
         with self.assertRaises(RosterError):

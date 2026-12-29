@@ -662,6 +662,7 @@ class DeleteTest(ListCase):
                 path = Path(self.root, "demo", file)
                 path.write_text("{")
                 self.assert_refused(str(path), "demo")
+                self.assert_refused("; delete --force drops every entry and closes no work", "demo")
                 self.assertEqual(self.delete("--force", "demo")[0], 0)
                 self.assertEqual(os.listdir(self.root), [])
 

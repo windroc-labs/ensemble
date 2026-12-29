@@ -134,7 +134,7 @@ class Roster:
 
     @property
     def events(self) -> str:
-        with self._locked(create=True) as data:
+        with self._locked() as data:
             self._lease(data)
             self._events.ensure()
         return self._events.path
@@ -174,7 +174,7 @@ class Roster:
             os.close(fd)
 
     @contextlib.contextmanager
-    def _locked(self, *, create: bool = False) -> Iterator[dict]:
+    def _locked(self, *, create: bool = False) -> Generator[dict[str, Any]]:
         try:
             if create:
                 self._ensure()
@@ -507,7 +507,7 @@ class Roster:
             or not intent.argv[0]
         ):
             raise RosterError("argv: want a nonempty command")
-        with self._locked(create=True) as data:
+        with self._locked(create=self._lease_token is None) as data:
             self._lease(data)
             if intent.name in data["entries"]:
                 raise RosterError(f"{intent.name}: already in roster")

@@ -464,7 +464,7 @@ scrollback, and from then on its pane attaches directly.
 `ensemble resume`, on a terminal outside a held shell, asks which manager to open (the up and down arrow keys step
 through the managers, or type a number or name; Enter opens it, Enter on an empty line or Ctrl-C cancels), and attaches
 to its session or resumes its recorded conversation under its hold. A manager named `list` cannot be opened that way:
-attach to its session with `tmux attach -t =list`, or start it under another name.
+attach to its session with `tmux attach -t '=list'`, or start it under another name.
 
 ## ctmux is now ensemble
 
